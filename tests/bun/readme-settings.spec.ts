@@ -1,4 +1,4 @@
-// REL85.1 (0.8.5 settings plan): the README's settings tables say what hooks/settings.ts and
+// REL85.1 (0.8.5 settings plan): the settings tables in docs/settings.md say what hooks/settings.ts and
 // .claude-plugin/plugin.json say. Every setting in the schema has a row; every row's default, allowed
 // values and "applies" badge are the schema's, written the way formatDefault/formatAllowed below write them;
 // a row for a setting the schema does not have fails. Docs cannot drift from the code unnoticed.
@@ -9,17 +9,19 @@ import { GROUPS, SETTINGS } from '../../hooks/settings'
 import type { SettingDef } from '../../hooks/settings'
 import { ROOT } from './helpers'
 
-const README = readFileSync(join(ROOT, 'README.md'), 'utf8')
+// The settings tables live in docs/settings.md; the guard table and the tag and expiry sentences in docs/memory.md.
+const SETTINGS_DOC = readFileSync(join(ROOT, 'docs', 'settings.md'), 'utf8')
+const MEMORY_DOC = readFileSync(join(ROOT, 'docs', 'memory.md'), 'utf8')
 const PLUGIN = JSON.parse(readFileSync(join(ROOT, '.claude-plugin', 'plugin.json'), 'utf8')) as {
   version: string
   userConfig: Record<string, { type: string; default?: unknown; options?: string[]; multiple?: boolean }>
 }
 
-/** The cells of every table row under a `### <heading>` of the README, first cell with its backticks removed. */
+/** The cells of every table row under a `### <heading>` of docs/settings.md, first cell with its backticks removed. */
 function rowsUnder(heading: string): string[][] {
-  const start = README.indexOf(`\n### ${heading}\n`)
-  if (start < 0) throw new Error(`README has no "### ${heading}" section`)
-  const rest = README.slice(start + 1)
+  const start = SETTINGS_DOC.indexOf(`\n### ${heading}\n`)
+  if (start < 0) throw new Error(`docs/settings.md has no "### ${heading}" section`)
+  const rest = SETTINGS_DOC.slice(start + 1)
   const end = rest.slice(4).search(/\n#{2,3} /)
   const section = end < 0 ? rest : rest.slice(0, end + 4)
   return section
@@ -65,7 +67,7 @@ function formatAllowed(def: SettingDef): string {
   }
 }
 
-describe('README settings tables match the schema', () => {
+describe('docs/settings.md tables match the schema', () => {
   const rows = rowsUnder('The settings in `config.json`')
   const byKey = new Map(rows.map(cells => [cells[0]!, cells]))
 
@@ -92,7 +94,7 @@ describe('README settings tables match the schema', () => {
   })
 })
 
-describe('README plugin options match plugin.json', () => {
+describe('docs/settings.md plugin options match plugin.json', () => {
   const rows = rowsUnder('The plugin options')
   const byKey = new Map(rows.map(cells => [cells[0]!, cells]))
   const options = Object.entries(PLUGIN.userConfig)
@@ -114,13 +116,13 @@ describe('README plugin options match plugin.json', () => {
   }
 })
 
-describe('README numbers outside the settings tables', () => {
+describe('docs/memory.md numbers outside the settings tables', () => {
   const guard = (key: string) => String(SETTINGS.find(def => def.key === key)!.default)
 
   test('the save-guard table quotes the default limits', () => {
-    const start = README.indexOf('| Rule | Looks for | What happens |')
+    const start = MEMORY_DOC.indexOf('| Rule | Looks for | What happens |')
     expect(start).toBeGreaterThan(0)
-    const table = README.slice(start, README.indexOf('\n\n', start))
+    const table = MEMORY_DOC.slice(start, MEMORY_DOC.indexOf('\n\n', start))
     expect(table).toContain(`under ${guard('guard.minLength')} characters`)
     expect(table).toContain(`over ${guard('guard.maxLength')} characters`)
     expect(table).toContain(`over ${guard('guard.warnLength')} characters`)
@@ -128,8 +130,8 @@ describe('README numbers outside the settings tables', () => {
   })
 
   test('the tag and expiry sentences quote the defaults', () => {
-    expect(README).toContain(`a memory keeps at most ${guard('tags.maxPerMemory')} tags`)
-    expect(README).toContain(`an expiry ${guard('expiry.contextDays')} days after the save`)
+    expect(MEMORY_DOC).toContain(`a memory keeps at most ${guard('tags.maxPerMemory')} tags`)
+    expect(MEMORY_DOC).toContain(`an expiry ${guard('expiry.contextDays')} days after the save`)
   })
 })
 

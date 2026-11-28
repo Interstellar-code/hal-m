@@ -47,7 +47,7 @@ import { cliOf, install, isInside, LockBusy, lockTimingFromEnv, proxyClosure, wi
 import { dataRoot } from './migrate-root'
 
 export const REPO = 'Interstellar-code/hal-m'
-// The always-on dashboard's scheduled task (made by hand from the README): the
+// The always-on dashboard's scheduled task (made by hand): the
 // new name first, then the 0.37 one, which existing PCs keep until the runbook renames it.
 export const TASK_NAME = 'HAL-M dashboard'
 export const OLD_TASK_NAME = 'Mnemosyne dashboard'
@@ -951,7 +951,7 @@ export async function main(argv: readonly string[], log: (line: string) => void 
     log(`Start Menu shortcut written: ${await installShortcut(layout, run)}`)
     return EXIT.ok
   }
-  if (!existsSync(layout.root)) throw new UpdateError(`no HAL-M install at ${layout.root}; install it first (README: Install outside Claude Code)`)
+  if (!existsSync(layout.root)) throw new UpdateError(`no HAL-M install at ${layout.root}; install it first (docs/server.md: Standalone install)`)
   // 1. No checkout given: stage the release, then let its own updater do the rest,
   // so the newest update logic runs (and none of it runs from the plugin copy it replaces).
   if (options.from === undefined) {

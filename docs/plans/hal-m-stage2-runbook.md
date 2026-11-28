@@ -11,7 +11,7 @@ The template stays unchanged: the 0.38 image reads its `MNEMOSYNE_*` keys as a f
    `ssh root@192.168.0.200 'docker stop HAL-M && tar -czf /mnt/cache/appdata/hal-m-backup-$(date +%F).tgz -C /mnt/cache/appdata hal-m'`
    Steps 3 and 4 start it again; if you stop here, `docker start HAL-M`.
 2. Keep the running image for rollback: `docker tag hal-m:local hal-m:0.37.0`
-3. Build 0.38 from the tag: `cd /mnt/cache/appdata/hal-m-src && git fetch --tags && git checkout v0.38.0 && docker build -t hal-m:local .`
+3. Build 0.38 from the tag: `cd /mnt/cache/appdata/hal-m-src && git fetch --tags && git checkout v0.38.1 && docker build -t hal-m:local .`
 4. Recreate with the template unchanged: `php /usr/local/emhttp/plugins/dynamix.docker.manager/scripts/rebuild_container HAL-M`, then `docker start HAL-M` if it is not running.
 5. Check:
    1. Health: `docker inspect -f '{{.State.Health.Status}}' HAL-M` shows `healthy`.
@@ -22,7 +22,7 @@ Server rollback: `docker tag hal-m:0.37.0 hal-m:local`, run step 4 again. The te
 
 ## 2. A PC (the Mac first)
 
-Close every Claude Code session, then work in a plain terminal as your normal user, in a checkout of the v0.38.0 tag (`git clone --branch v0.38.0 https://github.com/Interstellar-code/hal-m`; the script imports the repo's own names). Switch soon after the server update and do not run `claude plugin marketplace update` (or the 0.37 Update button) first: once the repository holds 0.38, a refresh points the old `mnemosyne` entry at the `hal-m` manifest and the 0.37 plugin stops loading (T7 check 1). The switch still works then, but it copies no options; to get 0.37 back instead, use "After step 5" below. The server key lives in the keychain, so a different HOME cannot save it. Export `HALM_NO_MIGRATE` only if you want to skip the data-folder link.
+Close every Claude Code session, then work in a plain terminal as your normal user, in a checkout of the v0.38.1 tag (`git clone --branch v0.38.1 https://github.com/Interstellar-code/hal-m`; the script imports the repo's own names). Switch soon after the server update and do not run `claude plugin marketplace update` (or the 0.37 Update button) first: once the repository holds 0.38, a refresh points the old `mnemosyne` entry at the `hal-m` manifest and the 0.37 plugin stops loading (T7 check 1). The switch still works then, but it copies no options; to get 0.37 back instead, use "After step 5" below. The server key lives in the keychain, so a different HOME cannot save it. Export `HALM_NO_MIGRATE` only if you want to skip the data-folder link.
 
 1. Look first: `bun scripts/migrate-hal-m.ts switch` (a dry run that changes nothing). It lists, in order:
    1. A tar backup of `~/.claude/mnemosyne` to `~/hal-m-switch-backup-<time>.tgz`.

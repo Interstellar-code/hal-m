@@ -1,6 +1,12 @@
 # Changelog
 
-Newest first. Each release is tagged `vX.Y.Z` on GitHub; the README and DESIGN.md describe the contracts.
+Newest first. Each release is tagged `vX.Y.Z` on GitHub; the README, the pages in `docs/` and DESIGN.md describe the contracts.
+
+## 0.38.1 (the README is a landing page; the reference moved to `docs/`)
+
+1. The README is 138 lines: install, use, the commands, update, upgrading from 0.37, uninstall, settings, other MCP clients, server, how it works. The reference it held moved, unchanged, to `docs/memory.md`, `docs/dashboard.md`, `docs/settings.md` and `docs/server.md`, linked from a "More" section.
+2. `tests/bun/readme-settings.spec.ts` reads the settings tables from `docs/settings.md` and the guard, tag and expiry numbers from `docs/memory.md`, with the same assertions. DESIGN.md's pointers (settings tables, dashboard, map, the restart note) follow the pages, and the doc links in `CHANGELOG.md`, `Dockerfile`, `bin/update.ts`, the Unraid template and `tests/bun/install-root.spec.ts` name them.
+3. No plugin, server or engine behaviour changes.
 
 ## 0.38.0 (the machine names are HAL-M too)
 
@@ -13,7 +19,7 @@ Newest first. Each release is tagged `vX.Y.Z` on GitHub; the README and DESIGN.m
 1. The product is called HAL-M: the dashboard (it was HAL-10000), README, DESIGN.md, the plugin's description, CLI and hook messages, and the server pages.
 2. The GitHub repo is `Interstellar-code/claude-hal-m`. The old `claude-mnemosyne` URL redirects, so existing installs and clones keep working.
 3. Server: the image is `hal-m:local`, the Unraid template is `docker/unraid/my-HAL-M.xml` (container HAL-M, Tailscale name `hal-m`, appdata folder `hal-m`), and the compose service is `hal-m`. The compose data folder defaults are unchanged.
-4. Upgrading a 0.36.x server: its address becomes `https://hal-m.<tailnet>.ts.net`, so every PC's `serverUrl` (and `MNEMOSYNE_PUBLIC_URL`) changes. On Unraid, move the appdata folders and switch to the new template; with compose, run `docker compose up -d --build --remove-orphans` (the data folder defaults are unchanged). README "Run it on Unraid" lists the steps.
+4. Upgrading a 0.36.x server: its address becomes `https://hal-m.<tailnet>.ts.net`, so every PC's `serverUrl` (and `MNEMOSYNE_PUBLIC_URL`) changes. On Unraid, move the appdata folders and switch to the new template; with compose, run `docker compose up -d --build --remove-orphans` (the data folder defaults are unchanged). docs/server.md ("Coming from a Mnemosyne server") lists the steps.
 5. Unchanged for now, so nothing breaks: the plugin id `mnemosyne`, the memory tools `mcp__mnemosyne__*`, the `MNEMOSYNE_*` settings and the `~/.claude/mnemosyne` data folder. Renaming those is a later, separate release.
 
 ## 0.36.3 (the Unraid template is in the repo)

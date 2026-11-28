@@ -212,7 +212,7 @@ describe('--root with HOME at a fake home holding a .claude tree (a, c, g, h, i)
 // This test passes only because every spawn sets BUN_INSTALL_CACHE_DIR (through
 // isolatedEnv) and BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 (rootEnv). Without them
 // Bun, not the installer or the engine, would create HOME. The engine's logger
-// is a separate gap: it writes under $HOME only when it logs (README, known limits).
+// is a separate gap: it writes under $HOME only when it logs (docs/server.md, known limits).
 describe('(b) --root and the launcher with HOME set to a folder that does not exist', () => {
   const temp = tempDir('root-b')
   const home = join(temp.dir, 'no-such-home')
