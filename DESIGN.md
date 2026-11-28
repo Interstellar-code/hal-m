@@ -1100,7 +1100,7 @@ its true `source` and `trust_tier`.
    stats keep working on a stale engine, so nothing is lost and nothing is
    hidden, and a save succeeds as soon as the setup has run. The proxy reads the
    installed build once, when it starts, so a long-running client keeps refusing
-   after `/hal-m-setup` until it is restarted; the README says so. The
+   after `/hal-m-setup` until it is restarted; `docs/memory.md` says so. The
    same change makes a proxy tag update whose tags clean down to only the
    project's name a `-32602` refusal, like the plugin's, instead of erasing the
    stored tags. Since 0.8.2 any non-empty tag list that cleans
@@ -1567,7 +1567,7 @@ The plugin id and marketplace are `hal-m` (`hal-m@hal-m`), the tools are `mcp__h
 
 ## v0.9.0: dashboard writes and review, the importers, session summaries and the expiry sweep
 
-`README.md` describes the release for a person; this section records the contracts as built and what they cannot do. The plan is `docs/plans/mnemosyne-v3.md` (phases CRUDX, IMPORT, CRUD, SESSION, HARDEN part B, REL9). `engine/` is not touched in 0.9.0; it uses the tools MODEL added in 0.8.0 (`mnemopi_similar`, `mnemopi_expire_unused`, update's `restore` and `pinned` metadata, the `validator` argument).
+`docs/memory.md`, `docs/dashboard.md`, `docs/settings.md` and `docs/server.md` describe the release for a person; this section records the contracts as built and what they cannot do. The plan is `docs/plans/mnemosyne-v3.md` (phases CRUDX, IMPORT, CRUD, SESSION, HARDEN part B, REL9). `engine/` is not touched in 0.9.0; it uses the tools MODEL added in 0.8.0 (`mnemopi_similar`, `mnemopi_expire_unused`, update's `restore` and `pinned` metadata, the `validator` argument).
 
 ### C7: the dashboard's write and review routes (CRUDX.1 to CRUDX.4)
 
@@ -1852,13 +1852,13 @@ C11.3's link rule is two settings, read per call by `linkRuleOf` in `ui/server.t
 
 ## v0.8.5: the Settings tab and config.json
 
-`README.md` describes the tab for a person; this section records the contracts. The plan is `docs/plans/mnemosyne-settings.md` (phases CFG, WIRE, SRV, UI, REL85). `engine/` is not touched.
+`docs/settings.md` describes the tab for a person; this section records the contracts. The plan is `docs/plans/mnemosyne-settings.md` (phases CFG, WIRE, SRV, UI, REL85). `engine/` is not touched.
 
 ### C14: `config.json` (CFG.1, CFG.2)
 
 1. Two homes. A plugin option stays a plugin option: Claude Code stores it, and the plugin reads it from the hook's options. A knob that used to be a number in the source lives in `<root>/config.json`, where `<root>` is `~/.hal-m` (the folder that holds `store/`, `backups/` and `vocabulary.json`). Nothing in the plugin writes `~/.claude/settings.json`.
 2. Shape. `{ "version": 1, "guard": {...}, "tags": {...}, "recall": {...}, "expiry": {...}, "tools": {...}, "storage": {...} }`. Only a value that differs from its default is stored; a group left empty is removed; a missing file means all defaults. Keys are written in a fixed order (schema order), so equal settings are equal bytes. A key this version does not know is ignored on read and kept on write.
-3. One schema and one resolver. `hooks/settings.ts` holds `SETTINGS` (key, type, default, range or choices, help text and the "applies" badge) and `resolve(raw)`; it imports nothing, so a hook, the proxy, the server and the Bun specs all use it. `resolve` never throws: an unknown key is ignored, a value of the wrong type or out of range gives its default and a warning that names the key and never holds the value. A words list or a tool allow-list keeps its good entries and drops the bad ones, so a typo never switches protection off or widens an allow-list. Rules between keys (min < warn < max length, default <= most recall results, the three weights not all 0) revert the stored keys that break them. The README's settings tables are checked against `SETTINGS` by `tests/bun/readme-settings.spec.ts`.
+3. One schema and one resolver. `hooks/settings.ts` holds `SETTINGS` (key, type, default, range or choices, help text and the "applies" badge) and `resolve(raw)`; it imports nothing, so a hook, the proxy, the server and the Bun specs all use it. `resolve` never throws: an unknown key is ignored, a value of the wrong type or out of range gives its default and a warning that names the key and never holds the value. A words list or a tool allow-list keeps its good entries and drops the bad ones, so a typo never switches protection off or widens an allow-list. Rules between keys (min < warn < max length, default <= most recall results, the three weights not all 0) revert the stored keys that break them. The settings tables in `docs/settings.md`, and the guard, tag and expiry numbers in `docs/memory.md`, are checked against `SETTINGS` by `tests/bun/readme-settings.spec.ts`.
 4. Safe writes. `bin/settings.ts` is the one writer. It checks the whole change first (a refusal names the key and the reason and writes nothing), builds the new file text, writes it to `config.json.<pid>.tmp` with mode `0600` (`wx`, then `chmod`), and renames it over the file, so a crash leaves the old file or the new one. The file it replaces is first copied to `config.json.bak` by the same temp-and-rename. The data folder is created `0700` when missing. A write that changes nothing writes nothing (and "reset all" on a file that is already empty keeps the backup of the first reset). A file that is not valid JSON is read as all defaults plus one warning and is left alone until a real change is written. A file over 64 KiB is not read.
 5. Per-call reads. A hook reads the file with `$.fs.read` and parses the text with `parseConfig` on every save, recall and first prompt (`settingsFor` in `hooks/register.ts`). The proxy (`bin/mcp-proxy.ts`), the dashboard routes, the activity log's size cap (`bin/activity.ts`) and the backup's number to keep (`bin/memories.ts`) call `readConfig(root)` each time. So a change applies on the next call, with no restart. The exception is the tool set: tools are registered when a session starts, so `tools.*` applies from the next session, and the rules block and the remember trigger follow the set that session registered (never the file alone), so Claude is never told to call a tool that is not there.
 6. Defaults equal the old numbers. With no `config.json`, every save, recall and tag result equals 0.8.4; the tests that pin 1500, 4000, 15, 0.88, 5 and 14 pass unchanged. Texts that quote a number (the rules block, the tool descriptions of the hooks and the proxy) are built from the resolved settings.
@@ -1878,7 +1878,7 @@ C11.3's link rule is two settings, read per call by `linkRuleOf` in `ui/server.t
 
 ### The shared dashboard (59f0440)
 
-The dashboard's lifetime moved from "the session that started it" to "every session that opened or reused it": `<root>/ui-users.json` lists those sessions, and the server stays up until the last live one ends (see §3.3). It shipped in the same release; the README's Dashboard section describes it.
+The dashboard's lifetime moved from "the session that started it" to "every session that opened or reused it": `<root>/ui-users.json` lists those sessions, and the server stays up until the last live one ends (see §3.3). It shipped in the same release; `docs/dashboard.md` describes it.
 
 ## v0.8.4: the Galaxy page placement
 
@@ -1886,7 +1886,7 @@ The Galaxy layout follows the mockup's placement: the map runs to the right edge
 
 ## v0.8.3: the solar-system map
 
-The Map tab is rebuilt as a solar system (MAPX.1 to MAPX.11). `README.md` describes the view; this section records the contracts and the port.
+The Map tab is rebuilt as a solar system (MAPX.1 to MAPX.11). `docs/dashboard.md` describes the view; this section records the contracts and the port.
 
 ### C11: the solar-system map's data (MAPX.2, MAPX.3)
 

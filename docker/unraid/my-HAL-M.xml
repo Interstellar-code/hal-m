@@ -1,6 +1,6 @@
 <?xml version="1.0"?>
 <!-- Claude HAL-M server as a plain Unraid container. Copy to /boot/config/plugins/dockerMan/templates-user/my-HAL-M.xml,
-     then set MyIP (a free address on your br0 LAN), the dashboard password and the public URL. README: "Run it on Unraid".
+     then set MyIP (a free address on your br0 LAN), the dashboard password and the public URL. docs/server.md: "Plain Unraid container".
      Containers made from an older copy of this template keep their MNEMOSYNE_ keys; the image reads both. -->
 <Container version="2">
   <Name>HAL-M</Name>
@@ -12,7 +12,7 @@
   <Privileged>false</Privileged>
   <Support>https://github.com/Interstellar-code/hal-m</Support>
   <Project>https://github.com/Interstellar-code/hal-m</Project>
-  <Overview>Claude HAL-M server: one shared memory store for every PC, its dashboard, /api/plugin/* and /mcp. Reached only through Unraid's Tailscale Serve at https://hal-m.&lt;your tailnet&gt;.ts.net; the app listens on 127.0.0.1:8787 inside the container. The image is built locally (docker build -t hal-m:local . in a checkout). See README "Run it on Unraid".</Overview>
+  <Overview>Claude HAL-M server: one shared memory store for every PC, its dashboard, /api/plugin/* and /mcp. Reached only through Unraid's Tailscale Serve at https://hal-m.&lt;your tailnet&gt;.ts.net; the app listens on 127.0.0.1:8787 inside the container. The image is built locally (docker build -t hal-m:local . in a checkout). See docs/server.md, "Plain Unraid container".</Overview>
   <Category>Productivity: Tools:</Category>
   <WebUI/>
   <TemplateURL/>
