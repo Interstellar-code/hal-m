@@ -76,7 +76,7 @@ Run the switch from your normal account (the `serverKey` goes to the macOS keych
 5. Start one session and check that a recall and a save work.
 6. Only then: `claude plugin uninstall mnemosyne@mnemosyne` and `claude plugin marketplace remove mnemosyne`.
 
-From a checkout of v0.38.0, `bun scripts/migrate-hal-m.ts switch --apply` does steps 1 to 4, and `finish --apply` does step 6 (`rollback --apply` undoes it; without `--apply` each is a dry run). The full checklist, roll back included, is [docs/plans/hal-m-stage2-runbook.md](docs/plans/hal-m-stage2-runbook.md). Do not refresh the old `mnemosyne` marketplace before you switch: it would stop the 0.37 plugin from loading.
+From a checkout of v0.38.1, `bun scripts/migrate-hal-m.ts switch --apply` does steps 1 to 4, and `finish --apply` does step 6 (`rollback --apply` undoes it; without `--apply` each is a dry run). The full checklist, roll back included, is [docs/plans/hal-m-stage2-runbook.md](docs/plans/hal-m-stage2-runbook.md). Do not refresh the old `mnemosyne` marketplace before you switch: it would stop the 0.37 plugin from loading.
 
 ## Uninstall
 

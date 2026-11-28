@@ -2,6 +2,12 @@
 
 Newest first. Each release is tagged `vX.Y.Z` on GitHub; the README, the pages in `docs/` and DESIGN.md describe the contracts.
 
+## 0.38.1 (the README is a landing page; the reference moved to `docs/`)
+
+1. The README is 138 lines: install, use, the commands, update, upgrading from 0.37, uninstall, settings, other MCP clients, server, how it works. The reference it held moved, unchanged, to `docs/memory.md`, `docs/dashboard.md`, `docs/settings.md` and `docs/server.md`, linked from a "More" section.
+2. `tests/bun/readme-settings.spec.ts` reads the settings tables from `docs/settings.md` and the guard, tag and expiry numbers from `docs/memory.md`, with the same assertions. DESIGN.md's pointers (settings tables, dashboard, map, the restart note) follow the pages, and the doc links in `CHANGELOG.md`, `Dockerfile`, `bin/update.ts`, the Unraid template and `tests/bun/install-root.spec.ts` name them.
+3. No plugin, server or engine behaviour changes.
+
 ## 0.38.0 (the machine names are HAL-M too)
 
 1. The plugin id and the marketplace are `hal-m` (`hal-m@hal-m`), the memory tools are `mcp__hal-m__memory_*`, the commands are `/hal-m-*`, the settings variables are `HALM_*`, the launcher is `bin/hal-m-mcp`, and the data folder is `~/.hal-m`. Install with `/plugin install hal-m --marketplace Interstellar-code/hal-m`. The GitHub repo is now `Interstellar-code/hal-m` (the old names redirect).
