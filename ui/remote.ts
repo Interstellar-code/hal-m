@@ -19,6 +19,8 @@ import { Database } from 'bun:sqlite'
 import { callOutcome, callText } from '../hooks/activity-log'
 import type { ActivityAction, ActivityFields } from '../hooks/activity-log'
 import { engineEnv } from '../hooks/engine'
+import { serverInstructions } from '../hooks/instructions'
+import { readConfig } from '../bin/settings'
 import { EMBEDDINGS_MODEL } from '../hooks/engine'
 import { PROJECTS_FILE } from '../hooks/projects'
 import { expireSetting, SESSION_ID } from '../hooks/session'
@@ -484,6 +486,8 @@ export async function handleMcp(ctx: RunContext, device: string, owner: string, 
     const isNotification = !('id' in message)
     if (isNotification) continue
     if (message.method === 'initialize') {
+      const settings = readConfig(ctx.root)
+      const instructions = serverInstructions(settings.tools.externalAllow as readonly string[], settings.tags.maxPerMemory)
       const asked = (message.params as { protocolVersion?: unknown } | undefined)?.protocolVersion
       replies.push({
         jsonrpc: '2.0',
@@ -492,6 +496,7 @@ export async function handleMcp(ctx: RunContext, device: string, owner: string, 
           protocolVersion: typeof asked === 'string' ? asked : '2025-06-18',
           capabilities: { tools: { listChanged: false } },
           serverInfo: { name: KEPT.serverInfoName, version: '1' },
+          ...(instructions === '' ? {} : { instructions }),
         },
       })
       continue

@@ -27,6 +27,7 @@ const EXPECTED_CLOSURE = [
   'hooks/activity-log.ts',
   'hooks/engine-build.ts',
   'hooks/guard.ts',
+  'hooks/instructions.ts',
   'hooks/kinds.ts',
   'hooks/names.ts',
   'hooks/settings.ts',

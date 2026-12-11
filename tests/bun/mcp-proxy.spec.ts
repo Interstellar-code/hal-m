@@ -349,6 +349,15 @@ describe('the proxy against a real installed engine', () => {
     expect(auditOf(id)).toEqual([{ validator: 'mcp:codex', action: 'update' }])
   })
 
+  test('the initialize reply carries the neutral rules, with the engine\'s own fields kept', async () => {
+    const replies = await proxy(cli, store, [hello('codex')])
+    const result = replies.get(0).result
+    expect(result.serverInfo.name).toBe('mnemosyne')
+    expect(result.instructions).toContain('# Long-term memory (HAL-M)')
+    expect(result.instructions).toContain('memory_recall')
+    expect(result.instructions).not.toContain('mcp__')
+  })
+
   // META.2 (C4): what the proxy writes for an outside agent, read back from the row.
   const fullRow = (id: string) => {
     const db = new Database(join(store, 'mnemopi.db'), { readonly: true })
