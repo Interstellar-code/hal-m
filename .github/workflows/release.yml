@@ -1,0 +1,143 @@
+# Builds the server image on a release tag and publishes it to GHCR, so the
+# Unraid box pulls a release instead of building one. A release is a tag
+# `vX.Y.Z` on main whose `.claude-plugin/plugin.json` already says X.Y.Z; the
+# job refuses to publish when the two disagree.
+#
+# Published tags:
+#   ghcr.io/interstellar-code/hal-m:X.Y.Z   the release, immutable
+#   ghcr.io/interstellar-code/hal-m:stable  the newest release (what the
+#                                           Unraid template points at)
+#
+# Only the embeddings '1' leg publishes: two legs pushing the same tag would
+# race. The '0' leg still builds and smoke-tests the old MNEMOSYNE_ names.
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to build and publish (e.g. v0.39.0)'
+        required: true
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  check:
+    name: check (tag matches plugin.json)
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - id: version
+        name: Read the version and compare it with the tag
+        run: |
+          set -eu
+          tag='${{ inputs.tag || github.ref_name }}'
+          declared=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' .claude-plugin/plugin.json | head -1)
+          echo "tag=$tag declared=$declared"
+          test "v$declared" = "$tag" || {
+            echo "::error::the tag $tag does not match .claude-plugin/plugin.json ($declared)"
+            exit 1
+          }
+          echo "version=$declared" >> "$GITHUB_OUTPUT"
+
+  publish:
+    name: publish (embeddings 1 -> GHCR)
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        name: The image tags
+        run: |
+          set -eu
+          version='${{ needs.check.outputs.version }}'
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          echo "tags=$image:$version,$image:stable" >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          build-args: |
+            EMBEDDINGS=1
+            PUID=99
+            PGID=100
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: |
+            org.opencontainers.image.version=${{ needs.check.outputs.version }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Pull it back and check it starts
+        run: |
+          set -eu
+          image='${{ steps.meta.outputs.image }}'
+          version='${{ needs.check.outputs.version }}'
+          docker pull "$image:$version"
+          mkdir -p data && sudo chown 99:100 data
+          docker run -d --name halm -p 8787:8787 \
+            -e HALM_UI_PASSWORD=ci-password-123 -e HALM_SECURE_COOKIE=off \
+            -v "$PWD/data:/data" "$image:$version"
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8787/api/session >/dev/null 2>&1; then break; fi
+            sleep 2
+          done
+          docker logs halm
+          curl -fsS http://127.0.0.1:8787/api/session | tee session.json
+          grep -q '"server":true' session.json
+          curl -fsS -c jar -X POST -H 'Origin: http://127.0.0.1:8787' -H 'Content-Type: application/json' \
+            -d '{"password":"ci-password-123"}' http://127.0.0.1:8787/api/login
+          curl -fsS -b jar http://127.0.0.1:8787/api/health | tee health.json
+          grep -q '"server":true' health.json
+          # The release must carry the Activity paging cursor.
+          curl -fsS -b jar 'http://127.0.0.1:8787/api/activity?limit=10' | tee activity.json
+          grep -q '"older"' activity.json
+          docker inspect --format '{{.State.Health.Status}}' halm || true
+      - name: Logs on failure
+        if: failure()
+        run: docker logs halm || true
+
+  smoke-old-names:
+    name: build (embeddings 0, MNEMOSYNE names)
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - name: Build
+        run: docker build --build-arg EMBEDDINGS=0 -t hal-m:test .
+      - name: Start and check the old names
+        run: |
+          set -eu
+          mkdir -p data && sudo chown 99:100 data
+          docker run -d --name halm -p 8787:8787 \
+            -e MNEMOSYNE_UI_PASSWORD=ci-password-123 -e MNEMOSYNE_SECURE_COOKIE=off \
+            -v "$PWD/data:/data" hal-m:test
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8787/api/session >/dev/null 2>&1; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:8787/api/session | tee session.json
+          grep -q '"server":true' session.json
+      - name: Logs on failure
+        if: failure()
+        run: docker logs halm || true

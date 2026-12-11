@@ -4,7 +4,7 @@
      Containers made from an older copy of this template keep their MNEMOSYNE_ keys; the image reads both. -->
 <Container version="2">
   <Name>HAL-M</Name>
-  <Repository>hal-m:local</Repository>
+  <Repository>ghcr.io/interstellar-code/hal-m:stable</Repository>
   <Registry/>
   <Network>br0</Network>
   <MyIP/>

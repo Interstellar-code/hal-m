@@ -2,6 +2,12 @@
 
 Newest first. Each release is tagged `vX.Y.Z` on GitHub; the README, the pages in `docs/` and DESIGN.md describe the contracts.
 
+## 0.39.0 (the Activity feed pages back; releases publish an image)
+
+1. The Activity feed read only the newest 1,000 log lines, and the rotated backup was read only while the current file held fewer than that. Once the file passed 1,000 lines the backup was never read, so older writes were unreachable in the dashboard. `GET /api/activity` now returns an `older` cursor with each page, and `?older=<cursor>` reads the page before it, across the current file and the backup. The stream's own `cursor` is unchanged.
+2. The Activity tab has a Load older button: it reads the page before the oldest line held, appends it, and opens the days that page brought. The 1,000 line cap now falls on the newest window, so a paged-in line and a line that just arrived both survive; the paused queue stays bounded.
+3. A release tag now publishes an image. `.github/workflows/release.yml` builds `ghcr.io/interstellar-code/hal-m:X.Y.Z` and moves `:stable` to it on a `vX.Y.Z` tag, refusing to publish when the tag and `.claude-plugin/plugin.json` disagree. `docker/unraid/deploy-hal-m.sh` pulls a release on the server, keeps the running one as `hal-m:rollback-<version>`, recreates the container with its own config, health-checks it and rolls back by itself when it does not come up.
+
 ## 0.38.1 (the README is a landing page; the reference moved to `docs/`)
 
 1. The README is 138 lines: install, use, the commands, update, upgrading from 0.37, uninstall, settings, other MCP clients, server, how it works. The reference it held moved, unchanged, to `docs/memory.md`, `docs/dashboard.md`, `docs/settings.md` and `docs/server.md`, linked from a "More" section.

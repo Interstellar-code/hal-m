@@ -53,11 +53,11 @@ This runs the server as one ordinary Unraid container, editable in the Docker ta
 
 Set up in an Unraid terminal (or `ssh root@<unraid>`):
 
-1. Get the code and build the image (a few minutes the first time: it installs the engine and the embedding model):
+1. A published release is pulled, not built: no checkout, no Bun install, no embedding model download on the box.
    ```sh
-   git clone https://github.com/Interstellar-code/hal-m /mnt/cache/appdata/hal-m-src
-   cd /mnt/cache/appdata/hal-m-src && git checkout v<version> && docker build -t hal-m:local .
+   docker pull ghcr.io/interstellar-code/hal-m:stable
    ```
+   Each release also publishes `ghcr.io/interstellar-code/hal-m:X.Y.Z`, so a version can be pinned. Building locally is still there for a checkout under test: `cd /mnt/cache/appdata/hal-m-src && docker build -t hal-m:local .`, then point the template at `hal-m:local`.
 2. Copy the template and fill in three values: `MyIP` (a free address on your `br0` LAN, or leave it empty), the dashboard password (8 or more characters), and the public URL (`https://hal-m.<tailnet>.ts.net`):
    ```sh
    cp docker/unraid/my-HAL-M.xml /boot/config/plugins/dockerMan/templates-user/
@@ -80,6 +80,20 @@ Set up in an Unraid terminal (or `ssh root@<unraid>`):
 - `HALM_BIND=127.0.0.1`: only Tailscale Serve (userspace networking, port 8787) reaches the app; the LAN address answers nothing.
 - `ORG_ENTRYPOINT=/bin/sh` and `ORG_CMD=/app/docker/entrypoint.sh`: the web UI's Apply passes the image's start command to the Tailscale hook, but a command-line `rebuild_container` does not, and without these the container exits right after Tailscale starts.
 - `TailscaleStateDir` on its own appdata folder, so a rebuild stays logged in.
+
+### Deploying a release
+
+A release is a tag `vX.Y.Z` on `main` whose `.claude-plugin/plugin.json` already says `X.Y.Z`. Pushing the tag runs `.github/workflows/release.yml`, which refuses to publish when the two disagree, then builds and pushes `ghcr.io/interstellar-code/hal-m:X.Y.Z` and moves `:stable` to it.
+
+On the server, `docker/unraid/deploy-hal-m.sh` deploys one:
+
+```sh
+./deploy-hal-m.sh              # the newest release (:stable)
+./deploy-hal-m.sh 0.39.0       # that release exactly
+./deploy-hal-m.sh --rollback   # the release that ran before this one
+```
+
+It pulls the image, keeps the running one as `hal-m:rollback-<version>`, recreates the container with the config it already has, and health-checks it. A container that does not come up healthy puts the previous release back by itself. The data folder is a bind mount, so it is never copied, moved or deleted. The Unraid template's `Repository` is rewritten to the tag that was deployed, so Unraid's Update button pulls that release rather than silently reverting to what it held before.
 
 ## Move a PC's memory to the server
 
