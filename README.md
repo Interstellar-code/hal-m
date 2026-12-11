@@ -112,7 +112,7 @@ Turn on the `externalMcp` option and start a new session. The plugin writes `~/.
 claude mcp add hal-m-memory -- ~/.hal-m/bin/hal-m-mcp
 ```
 
-Use the same path as the server command in Cursor, Codex and others. Saves pass the same guard and are recorded as `mcp:<client name>`. Details: [docs/memory.md](docs/memory.md#other-mcp-clients).
+Per-agent setup for Claude Desktop, OMP, Codex, Antigravity and OpenCode is in [docs/agents](docs/agents/README.md). Use the same path as the server command in Cursor, Codex and others. Saves pass the same guard and are recorded as `mcp:<client name>`. Details: [docs/memory.md](docs/memory.md#other-mcp-clients).
 
 ## Run it as a server
 
