@@ -18,12 +18,13 @@ import { join } from 'node:path'
 import { Database } from 'bun:sqlite'
 import { callOutcome, callText } from '../hooks/activity-log'
 import type { ActivityAction, ActivityFields } from '../hooks/activity-log'
-import { engineEnv } from '../hooks/engine'
+import { buildRequests, engineEnv, parseReplies } from '../hooks/engine'
+import { buildContext, contextQueries, recallRows } from '../hooks/context'
 import { serverInstructions } from '../hooks/instructions'
 import { readConfig } from '../bin/settings'
 import { EMBEDDINGS_MODEL } from '../hooks/engine'
 import { PROJECTS_FILE } from '../hooks/projects'
-import { expireSetting, SESSION_ID } from '../hooks/session'
+import { BLOCK_PINNED_MAX, expireSetting, parseBlockRead, SESSION_ID } from '../hooks/session'
 import type { ExpireSetting } from '../hooks/session'
 import { VOCAB_FILE } from '../hooks/vocab'
 import { childEnv, COOKIE_NAMES, COOKIE_PLAIN, COOKIE_SECURE, envOf, KEPT, OLD_COOKIE_PLAIN, OLD_COOKIE_SECURE } from '../hooks/names'
@@ -426,6 +427,39 @@ export function checkMemoriesBody(body: unknown): string[] | string {
 
 export function runPluginMemories(ctx: RunContext, args: readonly string[]) {
   return spawnText([process.execPath, join(ctx.pluginRoot, 'bin', 'memories.ts'), '--store', ctx.store, ...args], '', process.env, 20_000)
+}
+
+export const CONTEXT_PROMPT_MAX = 8000
+
+/** The body of POST /api/context: a prompt (may be empty: only the summary and pinned memories are then returned). */
+export function checkContextBody(body: unknown): string | { prompt: string } {
+  const prompt = (body as { prompt?: unknown } | null)?.prompt
+  if (prompt === undefined) return { prompt: '' }
+  if (typeof prompt !== 'string' || prompt.length > CONTEXT_PROMPT_MAX) return `prompt must be text of at most ${CONTEXT_PROMPT_MAX} characters`
+  return { prompt }
+}
+
+/**
+ * The first-prompt context for an agent without the plugin (hooks/context.ts): recall for the prompt's first sentences, run as
+ * `owner` (so this owner's memories and the global ones, ranked by the engine), plus the last summary and pinned memories.
+ * Read-only; never throws, a failed part is left out.
+ */
+export async function runContext(ctx: RunContext, owner: string, prompt: string): Promise<{ text: string; ids: string[]; count: number; ok: boolean; error?: string }> {
+  const settings = readConfig(ctx.root)
+  const pins = Math.min(BLOCK_PINNED_MAX, settings.recall.firstPromptCount)
+  const queries = contextQueries(prompt, settings.recall.firstPromptSentences)
+  const weights = { vec_weight: settings.recall.vectorWeight, fts_weight: settings.recall.keywordWeight, importance_weight: settings.recall.importanceWeight }
+  const requests = buildRequests(queries.map(query => ['mnemopi_recall', { query, limit: settings.recall.firstPromptCount, ...weights }] as const))
+  const [recalled, block] = await Promise.all([
+    queries.length === 0 ? Promise.resolve(undefined) : runPluginEngine(ctx, owner, requests, PLUGIN_ENGINE_TIMEOUT_MS).catch(() => undefined),
+    runPluginMemories(ctx, ['first-prompt', owner, String(pins)]).catch(() => undefined),
+  ])
+  const replies = recalled === undefined ? [] : parseReplies(queries.length, recalled.stdout, recalled.exitCode, recalled.stderr)
+  const answers = replies.map(reply => (typeof reply === 'string' ? recallRows(reply) : []))
+  const failed = queries.length > 0 && replies.every(reply => reply instanceof Error)
+  const built = buildContext(block === undefined || block.exitCode !== 0 ? { summary: null, pinned: [] } : parseBlockRead(block.stdout), answers, settings.recall.firstPromptCount, pins, owner)
+  const error = failed ? String((replies.find(reply => reply instanceof Error) as Error | undefined)?.message ?? 'recall failed').slice(0, 200) : undefined
+  return { text: built.text, ids: built.ids, count: built.ids.length, ok: !failed, ...(error === undefined ? {} : { error }) }
 }
 
 /** A PC's project record (name, kind, remote host and hash) into <root>/projects.json, through its one writer. */

@@ -12,7 +12,20 @@ For memory to feel automatic, four things have to be true:
 | Claude Code | yes | yes | yes | the plugin's hook module |
 | Other agents | yes (MCP) | partly | not yet | the server sends rules in its `initialize` reply (`instructions`); agents that show them to the model pick them up. A rules file in the repo or user folder is the fallback |
 
-Recall at the start for agents other than Claude Code needs a small hook or extension per agent. The plan: [HAL-M per-agent install plan](https://claude.ai/artifact/73JpV5GxQxfmsujxN9ukNg). Until it ships, an agent without recall at the start still recalls when the rules tell it to.
+Recall at the start for agents other than Claude Code needs a small hook or extension per agent. The shared piece is the server route `POST /api/plugin/context` and the script `bin/hal-m-hook.mjs`; the per-agent setup pages say how to wire it in as each one ships. The plan: [HAL-M per-agent install plan](https://claude.ai/artifact/73JpV5GxQxfmsujxN9ukNg). Until an agent is wired, it still recalls when the rules tell it to.
+
+## The context route and the hook script
+
+`POST <server-url>/api/plugin/context` (Bearer key, optional `HAL-M-Owner` header) takes `{ "prompt": "..." }` and returns `{ text, ids, count, ok }`. `text` is what an agent should put in front of the model on the first prompt of a session: the last session's summary, pinned memories, and memories related to the prompt's first sentences. The caller's own (project) memories are listed before global ones; the engine itself ranks by relevance only, and that ranking is not changed. An empty prompt returns only the summary and pinned memories. It reads and never saves; each call is one `recall` line in the Activity tab under the device name.
+
+`bin/hal-m-hook.mjs` is a hook script with no dependencies (Node 18+ or Bun) that calls it:
+
+| Command | Use it as | What it does |
+|---|---|---|
+| `hal-m-hook.mjs prompt` | a `UserPromptSubmit` hook | on a session's first prompt, prints `{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"..."}}`; later prompts print nothing |
+| `hal-m-hook.mjs reset` | a `PostCompact` hook | the next prompt gets the context again |
+
+It reads `HALM_URL`, `HALM_KEY` (environment only, never an argument), optional `HALM_OWNER` and `HALM_HOOK_TIMEOUT_MS` (default 4000). It never blocks the agent: with no URL or key, a slow or failing server or a bad answer it prints nothing and exits 0. It writes one empty marker file per session under the temp folder and never prints the key.
 
 The rules text is the same everywhere and is static: it never contains memory content. Do not put generated memory dumps into `AGENTS.md` or similar files; a stale dump there is read at every session.
 

@@ -105,6 +105,8 @@ import {
   runPluginMemories,
   runPluginProject,
   runPluginResolve,
+  checkContextBody,
+  runContext,
   sameOrigin,
   serverModeFromEnv,
   serverSecret,
@@ -3302,6 +3304,16 @@ export async function startServer(config: Config, options: ServerOptions = {}): 
       return json(await runPluginMemories(ctx, args))
     }
     if (path === '/api/plugin/resolve') return json(await runPluginResolve(ctx, (body as { input?: unknown } | null)?.input))
+    // The first-prompt context for an agent without the plugin (hooks/context.ts): read only, as the header's owner.
+    if (path === '/api/plugin/context') {
+      const owner = ownerHeader(request)
+      if (!OWNER.test(owner)) return json({ error: `${OWNER_HEADER} must be global or a project-... id` }, 400)
+      const checked = checkContextBody(body)
+      if (typeof checked === 'string') return json({ error: checked }, 400)
+      const out = await engines.run(() => runContext(ctx, owner, checked.prompt))
+      log({ action: 'recall', origin: 'hook', owner, client: device.name, text: checked.prompt === '' ? 'session start context' : checked.prompt, ids: out.ids, count: out.count, ok: out.ok, error: out.error })
+      return json(out)
+    }
     return notFound()
   }
 
