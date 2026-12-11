@@ -32,9 +32,17 @@ esac
 say() { printf '%s\n' "$*"; }
 die() { printf 'hal-m deploy: %s\n' "$*" >&2; exit 1; }
 
-# The release the running container came from, from its image label; empty when unknown.
+
+# The release the running container came from, from its image label. Only a
+# label that looks like a release counts: an image built before releases
+# carried the label (hal-m:local, built from the Dockerfile's base) reports the
+# base image's version, and that is not a release to roll back to.
 current_version() {
-  docker inspect "$NAME" --format '{{index .Config.Labels "org.opencontainers.image.version"}}' 2>/dev/null || true
+  v=$(docker inspect "$NAME" --format '{{index .Config.Labels "org.opencontainers.image.version"}}' 2>/dev/null || true)
+  case "$v" in
+    ''|*[!0-9.]*) return 0 ;;
+  esac
+  printf '%s\n' "$v"
 }
 
 if [ "$ROLLBACK" = 1 ]; then
