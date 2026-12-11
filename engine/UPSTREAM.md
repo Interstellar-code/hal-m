@@ -43,8 +43,9 @@ Ours, not upstream's (engine-diff ignores them): `UPSTREAM.md`, `bun.lock` (our 
 | 18.12.3-mnemosyne.18 | 2c3cdefb964baa90f40786ccb1bf9d731d45bf7350270cf5fa81b1a79330a4d2 |
 | 18.12.3-mnemosyne.19 | 64a9dfb3248d157b06fa92dfc5a9e35cd8629c2634e6380f0e36fd4e4d9c335f |
 | 18.12.3-mnemosyne.20 | 6984263eea7fa809f393b777ee9ff949657718116b5ef4acb1bd6e18b4aa62e0 |
+| 18.12.3-mnemosyne.21 | 2bcc612a53d9986e4c765167d782d4180702172bca0ce94888d56cd9fdfb05ad |
 
-The `18.12.3` row is the untouched upstream source, for reference. `.1` had changes 1 to 3; `.2` makes the change 1 merge keep a `__proto__` key as plain data (it was dropped); `.3` adds the two knowledge tools (change 4) and keeps the first author on dedupe with empty author env unset (change 5); `.4` is the review fix round: the knowledge reply is normalised by `parseExtractedFactCategories` (change 4), and the author pair merges as one unit (change 5); `.5` turns embeddings on: fastembed is a real dependency with an onnxruntime override (change 6), the CLI exits naturally on success (change 7), the on-demand runtime install is gone (change 8), and a `reembed` command backfills vectors (change 9); `.6` is the review fix round: `reembed` recounts after the drain and proves the model before a rebuild (change 9), and the API embedding route is refused without an explicit opt-in (change 10); `.7` is the second fix round: the fastembed cache dir is read from the plugin-pinned `PI_CONFIG_DIR` directly, immune to the dotenv/XDG/profile refill (change 11), and the dry run prints the 'apply' hint only when something is missing (change 9). `.8` is phase MODEL (v3): the trim spares every row whose scope is not 'session' (change 12), remember and update store `memory_type`, `trust_tier` and `valid_until` and update can restore a retired row (change 13), the read-only `mnemopi_similar` (change 14), `mnemopi_expire_unused` (change 15), and the audit trail in `memory_validations` that forget purges (change 16). `.9` MODEL.7 fix round: a re-save of the same text by the same owner never lowers a stored scope, keeps the stored trust tier unless the call names one, and never relabels a fact, preference, instruction or decision or gives it an expiry (change 17). `.10` MODEL.8: a re-save also keeps the first writer's `source` and `trust_tier` (change 18). `.11` the `mnemopi_remember` reply says `duplicate` (change 19). `.12` entity questions rank the memories about the thing asked (change 20). `.13` a process can take the owner per call, for the dashboard's warm search engine (change 21). `.14` a query naming a memory kind finds that kind (change 22), and an entity question gets the extracted facts about it (change 23). `.15` an explicit nested `llm.enabled: false` is kept (change 24), and model replies keep their list and `Source:` lines outside summaries (change 25). `.16` a backdated triple is stored as history and no triple range ends before it starts (change 26), a re-save of a retired or expired memory's text leaves it so and says so (change 27), and `mnemopi_validate`'s `private` and `surface` banks reach the real stores (change 28). `.17` bug-hunt batch C: the broken-JSON fallback stores no keys or JSON fragments as facts (change 29), the extraction prompt keeps `$` patterns in the conversation (change 30), percent metrics are extracted (change 31), the `launched` EVENT pattern matches (change 32), and the is / has / uses fact patterns no longer clip the next word (change 33). `.18` bug-hunt batch B: meaning search covers every embedded memory (change 34), the facade passes the recall flags through (change 35), a word in several synonym groups expands to all of them (change 36), the temporal voice matches whole words (change 37), every query word stays in the FTS query (change 38), 'the day before yesterday' is two days back (change 39), and confidence boosters match whole words (change 40). `.19` opens a current bank without the write lock and syncs WAL commits as NORMAL (change 41). `.20` caps graph links per memory and trims older links in slices (changes 42 and 43).
+The `18.12.3` row is the untouched upstream source, for reference. `.1` had changes 1 to 3; `.2` makes the change 1 merge keep a `__proto__` key as plain data (it was dropped); `.3` adds the two knowledge tools (change 4) and keeps the first author on dedupe with empty author env unset (change 5); `.4` is the review fix round: the knowledge reply is normalised by `parseExtractedFactCategories` (change 4), and the author pair merges as one unit (change 5); `.5` turns embeddings on: fastembed is a real dependency with an onnxruntime override (change 6), the CLI exits naturally on success (change 7), the on-demand runtime install is gone (change 8), and a `reembed` command backfills vectors (change 9); `.6` is the review fix round: `reembed` recounts after the drain and proves the model before a rebuild (change 9), and the API embedding route is refused without an explicit opt-in (change 10); `.7` is the second fix round: the fastembed cache dir is read from the plugin-pinned `PI_CONFIG_DIR` directly, immune to the dotenv/XDG/profile refill (change 11), and the dry run prints the 'apply' hint only when something is missing (change 9). `.8` is phase MODEL (v3): the trim spares every row whose scope is not 'session' (change 12), remember and update store `memory_type`, `trust_tier` and `valid_until` and update can restore a retired row (change 13), the read-only `mnemopi_similar` (change 14), `mnemopi_expire_unused` (change 15), and the audit trail in `memory_validations` that forget purges (change 16). `.9` MODEL.7 fix round: a re-save of the same text by the same owner never lowers a stored scope, keeps the stored trust tier unless the call names one, and never relabels a fact, preference, instruction or decision or gives it an expiry (change 17). `.10` MODEL.8: a re-save also keeps the first writer's `source` and `trust_tier` (change 18). `.11` the `mnemopi_remember` reply says `duplicate` (change 19). `.12` entity questions rank the memories about the thing asked (change 20). `.13` a process can take the owner per call, for the dashboard's warm search engine (change 21). `.14` a query naming a memory kind finds that kind (change 22), and an entity question gets the extracted facts about it (change 23). `.15` an explicit nested `llm.enabled: false` is kept (change 24), and model replies keep their list and `Source:` lines outside summaries (change 25). `.16` a backdated triple is stored as history and no triple range ends before it starts (change 26), a re-save of a retired or expired memory's text leaves it so and says so (change 27), and `mnemopi_validate`'s `private` and `surface` banks reach the real stores (change 28). `.17` bug-hunt batch C: the broken-JSON fallback stores no keys or JSON fragments as facts (change 29), the extraction prompt keeps `$` patterns in the conversation (change 30), percent metrics are extracted (change 31), the `launched` EVENT pattern matches (change 32), and the is / has / uses fact patterns no longer clip the next word (change 33). `.18` bug-hunt batch B: meaning search covers every embedded memory (change 34), the facade passes the recall flags through (change 35), a word in several synonym groups expands to all of them (change 36), the temporal voice matches whole words (change 37), every query word stays in the FTS query (change 38), 'the day before yesterday' is two days back (change 39), and confidence boosters match whole words (change 40). `.19` opens a current bank without the write lock and syncs WAL commits as NORMAL (change 41). `.20` caps graph links per memory and trims older links in slices (changes 42 and 43). `.21` ports the extraction and consolidation fixes: real versions only, whole-word graph facts and Unicode names, 20 plain-line facts, sleep keeps prose, surrogate-safe clipping (changes 44 to 48).
 
 ## Changes
 
@@ -436,4 +437,50 @@ Not changed: `dist/types/*.d.ts` still describe upstream 18.12.3 (no `metadata` 
 - Files: `src/core/beam/store.ts` `src/core/beam/index.ts` `src/core/episodic-graph.ts`
 - Tests: `test/graph-link-cap.spec.ts`
 - Upstream issue: none needed; upstream has it (19.4.8)
+- Status: open (drop at the rebase onto 19.x)
+
+### 44. Only real versions become `version` facts, and metric keys keep letters, not symbols
+
+- What: in `extractAndStoreFacts` a dotted number is a `version` fact only when it is `v`-prefixed or has three parts (`1.2.3`, `1.2.3-beta.1`) and is not a slice of a longer dotted run (an IP address), or when a bare `x.y` follows a version word (`version`, `release`, `upgraded to`, ...). Metric keys are built from the words before the unit with `[^\p{L}\p{N}-]` removed and need at least one letter, so `→` and similar symbols no longer land in keys.
+- Why: decimals, prices and IP fragments were stored as `version` facts (upstream #18886, 18.20.0). Ported from upstream 18.20.0.
+- Files: `src/core/beam/consolidate.ts`
+- Tests: `test/upstream-extraction-fixes.spec.ts`
+- Upstream issue: none needed; upstream has it (18.20.0)
+- Status: open (drop at the rebase onto 19.x)
+
+### 45. Graph fact objects are whole words; names in any script are participants
+
+- What: the `is`, `has`, `uses` and `works_at` fact patterns in `EpisodicGraph.extractFacts` capture a whole phrase up to punctuation, a line break, a clause connector or the next clause, with the article matched only as a whole word; this replaces our change 33 pattern edit with upstream's wider one. `extractProperNouns` is exported, and pronoun detection for gist participants uses `\p{L}` boundaries, so a Vietnamese `tôi` is no longer stored as the participant `I`.
+- Why: facts such as `Drafting is active.` stored the fragment `ctive`, truncated multiword objects, or nothing for `has an ...` (upstream #17511, 18.14.2); names such as `Hà Nội` and words such as `tôi` were mishandled (upstream #16723, 18.13.0). Ported from upstream 18.13.0 and 18.14.2.
+- Files: `src/core/episodic-graph.ts`
+- Tests: `test/upstream-extraction-fixes.spec.ts` `test/fact-article.spec.ts`
+- Upstream issue: none needed; upstream has it (18.13.0, 18.14.2)
+- Status: open (drop at the rebase onto 19.x)
+
+### 46. A plain-line extractor answer keeps up to 20 facts
+
+- What: `parseExtractedFactCategories` keeps up to 20 facts (`PLAIN_LINE_FACT_LIMIT`, the same total as the JSON path's four string categories) from a plain-line model answer, not 5. The flat-list helpers that still slice to 5 are unchanged.
+- Why: background extraction stored only the first 5 facts of a plain-line answer (upstream #16377, 18.12.4). Ported from upstream 18.12.4.
+- Files: `src/core/extraction.ts`
+- Tests: `test/upstream-extraction-fixes.spec.ts`
+- Upstream issue: none needed; upstream has it (18.12.4)
+- Status: open (drop at the rebase onto 19.x)
+
+### 47. Sleep keeps prose as written
+
+- What: `buildSleepSummary` runs AAAK encoding only on single-line memories whose `memory_type` is `fact`; every other memory is joined into the episode verbatim. `eligibleWorkingRows` selects `memory_type` for this. The sleep result `method` and the `consolidation_log` line say `verbatim`, `mixed` or `aaak` (they said `aaak` for every sleep).
+- Why: AAAK rewrote punctuation, commands and prose, so consolidated transcripts and notes were altered (upstream 19.4.1, PR #21142). Ported from upstream 19.4.1.
+- Files: `src/core/beam/consolidate.ts`
+- Tests: `test/upstream-extraction-fixes.spec.ts`
+- Upstream issue: none needed; upstream has it (19.4.1)
+- Status: open (drop at the rebase onto 19.x)
+- Differs from upstream: upstream also narrows the SELECT to drop `timestamp`, `importance` and `metadata_json`; we keep all columns.
+
+### 48. Clipping never splits a surrogate pair
+
+- What: new `clipHead` and surrogate-safe cut points in `clipToWindow` (`src/core/text-window.ts`); the sleep truncation marker uses `clipHead`.
+- Why: a cut inside an emoji left a lone surrogate, which JSON-serializes as `\ud83d` and which strict OpenAI-compatible servers reject with HTTP 400 (upstream 18.22.1). Ported from upstream 18.22.1 and 19.4.1.
+- Files: `src/core/text-window.ts` `src/core/beam/consolidate.ts`
+- Tests: `test/upstream-extraction-fixes.spec.ts`
+- Upstream issue: none needed; upstream has it (18.22.1)
 - Status: open (drop at the rebase onto 19.x)

@@ -6,6 +6,7 @@ import { aaakEncode } from "../aaak";
 import { REGEX_EXTRACTION_MAX_INPUT_CHARS } from "../entities";
 import { EpisodicGraph } from "../episodic-graph";
 import { type ExtractedFactCategories, heuristicExtractFacts } from "../extraction";
+import { clipHead } from "../text-window";
 import { clampVeracity, VERACITY_WEIGHTS, type Veracity, VeracityConsolidator } from "../veracity-consolidation";
 import { scheduleEmbedding } from "./helpers";
 import type { BeamMemoryState, BeamStats, JsonValue, MemoriaRetrieveResult, Metadata, SleepResult } from "./types";
@@ -65,11 +66,35 @@ const SLEEP_SUMMARY_SEPARATOR = " | ";
 const SLEEP_TRUNCATION_MARKER = "\n[... sleep_consolidation episode truncated by maxEpisodeChars ...]";
 const PATTERN_FACT_EXTRACTION_MAX_INPUT_CHARS = REGEX_EXTRACTION_MAX_INPUT_CHARS;
 
+/** Dotted number that may name a version: `v1.2`, `1.2.3`, `1.2.3-beta.1`, or a bare `1.2`. */
+const VERSION_CANDIDATE = /\b(v?\d+\.\d+(?:\.\d+)?(?:[-+][A-Za-z0-9.]+)?)\b/g;
+/**
+ * Keyword immediately before a bare `x.y` marking it as a version rather than a decimal or price.
+ * Opening prose/Markdown delimiters may sit between them: `version (2.4)`, ``version `2.4` ``, `version **2.4**`.
+ */
+const VERSION_CUE_BEFORE =
+	/\b(?:versions?|ver|releases?|released|upgraded?|downgraded?|bumped?)(?:\s+(?:is|was|to|from|of|at|on))?[\s:=#([`"'*_]*$/i;
+
+/**
+ * Whether a {@link VERSION_CANDIDATE} match at `index` is a version mention.
+ *
+ * A bare `x.y` is indistinguishable from a decimal (`12.50`, `3.9949820000000003`), so it only
+ * counts behind a version keyword. `v`-prefixed and full `x.y.z` forms count on their own unless
+ * they are a slice of a longer dotted run such as an IP address.
+ */
+function isVersionMention(text: string, value: string, index: number): boolean {
+	const end = index + value.length;
+	if (text[index - 1] === "." || /^\.\d/.test(text.slice(end, end + 2))) return false;
+	if (value.startsWith("v") || /^\d+\.\d+\.\d+/.test(value)) return true;
+	return VERSION_CUE_BEFORE.test(text.slice(Math.max(0, index - 40), index));
+}
+
 type SleepSummary = {
 	summary: string;
 	originalChars: number;
 	truncated: boolean;
 	maxChars: number;
+	encodedItems: number;
 };
 type SleepChunk = {
 	items: Row[];
@@ -82,10 +107,8 @@ function normalizedMaxEpisodeChars(beam: BeamMemoryState): number {
 }
 
 function markTruncated(content: string, maxChars: number): string {
-	if (maxChars <= 0) return "";
-	if (maxChars <= SLEEP_TRUNCATION_MARKER.length) return content.slice(0, maxChars);
-	const bodyChars = maxChars - SLEEP_TRUNCATION_MARKER.length;
-	return `${content.slice(0, bodyChars).trimEnd()}${SLEEP_TRUNCATION_MARKER}`;
+	if (maxChars <= SLEEP_TRUNCATION_MARKER.length) return clipHead(content, maxChars);
+	return clipHead(content, maxChars - SLEEP_TRUNCATION_MARKER.length) + SLEEP_TRUNCATION_MARKER;
 }
 
 function splitSleepItems(beam: BeamMemoryState, source: string, items: readonly Row[]): SleepChunk[] {
@@ -114,14 +137,24 @@ function splitSleepItems(beam: BeamMemoryState, source: string, items: readonly 
 function buildSleepSummary(beam: BeamMemoryState, source: string, chunk: SleepChunk): SleepSummary {
 	const maxChars = normalizedMaxEpisodeChars(beam);
 	const prefix = `[${source}] `;
-	const joined = chunk.items.map(item => rowValue(item, "content") ?? "").join(SLEEP_SUMMARY_SEPARATOR);
-	const uncapped = `${prefix}${aaakEncode(joined)}`;
+	let encodedItems = 0;
+	const joined = chunk.items
+		.map(item => {
+			const content = rowValue(item, "content") ?? "";
+			// AAAK rewrites punctuation and prose; only explicitly typed fact lines opt in.
+			if (item.memory_type !== "fact" || /[\r\n\u2028\u2029]/.test(content)) return content;
+			encodedItems++;
+			return aaakEncode(content);
+		})
+		.join(SLEEP_SUMMARY_SEPARATOR);
+	const uncapped = `${prefix}${joined}`;
 	const truncated = uncapped.length > maxChars;
 	return {
 		summary: truncated ? markTruncated(uncapped, maxChars) : uncapped,
 		originalChars: chunk.originalChars,
 		truncated,
 		maxChars,
+		encodedItems,
 	};
 }
 
@@ -696,8 +729,13 @@ export function extractAndStoreFacts(
 		const prefixWords = window
 			.replace(/`[^`]*`/g, " ")
 			.split(/\s+/)
-			.map(w => w.replace(/[.,:;!?()[\]"'`*_]/g, ""))
-			.filter(w => w.length > 2 && !/^(the|and|for|was|of|to|an?|in|on|at|by|is|are|has|had|not|but|or)$/i.test(w))
+			.map(w => w.replace(/[^\p{L}\p{N}-]/gu, ""))
+			.filter(
+				w =>
+					w.length > 2 &&
+					/\p{L}/u.test(w) &&
+					!/^(the|and|for|was|of|to|an?|in|on|at|by|is|are|has|had|not|but|or)$/i.test(w),
+			)
 			.slice(-3)
 			.join("_")
 			.toLowerCase();
@@ -728,9 +766,9 @@ export function extractAndStoreFacts(
 		}
 	}
 
-	for (const match of text.matchAll(/\b(v?\d+\.\d+(?:\.\d+)?(?:[-+][A-Za-z0-9.]+)?)\b/g)) {
+	for (const match of text.matchAll(VERSION_CANDIDATE)) {
 		const value = match[1] ?? "";
-		if (/^\d{4}-\d{2}$/.test(value)) continue;
+		if (!isVersionMention(text, value, match.index ?? 0)) continue;
 		insertFactRows(
 			beam,
 			messageIdx,
@@ -1076,7 +1114,7 @@ function eligibleWorkingRows(beam: BeamMemoryState, sessionId: string): Row[] {
 	return asRows(
 		beam.db
 			.query(
-				`SELECT id, COALESCE(embed_text, content) AS content, source, timestamp, importance, metadata_json, scope, valid_until, veracity
+				`SELECT id, COALESCE(embed_text, content) AS content, source, memory_type, timestamp, importance, metadata_json, scope, valid_until, veracity
 		 FROM working_memory
 		 WHERE COALESCE(session_id, 'default') = ? AND timestamp < ? AND consolidated_at IS NULL
 		 ORDER BY timestamp ASC LIMIT ?`,
@@ -1123,6 +1161,7 @@ export function sleep(beam: BeamMemoryState, dryRun = false): SleepResult {
 
 	const consolidatedIds: string[] = [];
 	let summariesCreated = 0;
+	let encodedItems = 0;
 	for (const [source, items] of grouped) {
 		for (const chunk of splitSleepItems(beam, source, items)) {
 			const ids = chunk.items.map(item => rowValue(item, "id")).filter((id): id is string => id !== null);
@@ -1134,6 +1173,7 @@ export function sleep(beam: BeamMemoryState, dryRun = false): SleepResult {
 				if (itemValidUntil && (validUntil === null || itemValidUntil < validUntil)) validUntil = itemValidUntil;
 			}
 			const sleepSummary = buildSleepSummary(beam, source, chunk);
+			encodedItems += sleepSummary.encodedItems;
 			const metadata: Metadata = { original_count: chunk.items.length, source, llm_used: false };
 			if (sleepSummary.truncated) {
 				metadata.truncated = true;
@@ -1153,13 +1193,14 @@ export function sleep(beam: BeamMemoryState, dryRun = false): SleepResult {
 			summariesCreated++;
 		}
 	}
+	const method = encodedItems === 0 ? "verbatim" : encodedItems === consolidatedIds.length ? "aaak" : "mixed";
 	if (!dryRun) {
 		beam.db.run(
 			`INSERT INTO consolidation_log (session_id, items_consolidated, summary_preview, created_at) VALUES (?, ?, ?, ?)`,
 			[
 				sourceSession(beam),
 				consolidatedIds.length,
-				`${summariesCreated} summaries (aaak) from ${consolidatedIds.length} items`,
+				`${summariesCreated} summaries (${method}) from ${consolidatedIds.length} items`,
 				isoNow(),
 			],
 		);
@@ -1172,7 +1213,7 @@ export function sleep(beam: BeamMemoryState, dryRun = false): SleepResult {
 		summaries_created: summariesCreated,
 		conflicts_resolved: 0,
 		llm_used: 0,
-		method: "aaak",
+		method,
 		consolidated_ids: consolidatedIds,
 		degradation,
 	};
