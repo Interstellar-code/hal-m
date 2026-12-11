@@ -888,6 +888,15 @@ function invalidateRows(
 	);
 	if (working.changes > 0) {
 		if (validator !== null) recordValidation(beam, memoryId, validator, "retire");
+		// Retire episodic summaries built from this source: they still carry its text. Siblings
+		// covered by the same summary stay recallable via their (consolidated, never TTL-trimmed)
+		// working rows.
+		beam.db.run(
+			`UPDATE episodic_memory SET valid_until = ?, superseded_by = ?
+			 WHERE (session_id = ? OR scope = 'global')
+			   AND instr(',' || summary_of || ',', ',' || ? || ',') > 0`,
+			[now, replacementId, beam.sessionId, memoryId],
+		);
 		// Recall filters `valid_until`/`superseded_by` in SQL, but the enhanced path consults the
 		// query cache BEFORE it reaches SQL. Without this the row a caller just retired keeps being
 		// served to an identical query for the rest of the cache TTL -- the one thing an explicit
