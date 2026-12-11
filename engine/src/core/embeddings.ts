@@ -52,7 +52,9 @@ export type LocalModelInitializer = (options: LocalModelInitOptions) => Promise<
 const QUERY_CACHE_MAX = 512;
 
 let providerOverride: EmbeddingProvider | null = null;
-let localModelPromise: Promise<LocalEmbeddingModel> | null = null;
+// One loaded local encoder per model name: an instance configured for another local model must not
+// reuse the first one's encoder while stamping its vectors with its own model (upstream 18.18.4).
+const localModelPromises = new Map<string, Promise<LocalEmbeddingModel>>();
 let localModelInitializer: LocalModelInitializer = defaultLocalModelInitializer;
 let apiCallCount = 0;
 const queryCache = new LRUCache<string, Vector>({ max: QUERY_CACHE_MAX });
@@ -392,13 +394,13 @@ async function getLocalModel(): Promise<LocalEmbeddingModel | null> {
 	if (isApiModel(defaultModel()) || embeddingsDisabled() || inTestRuntime()) {
 		return null;
 	}
-	if (localModelPromise !== null) {
-		return localModelPromise;
-	}
-
 	const modelName = fastembedModelName(defaultModel());
 	if (modelName === null) {
 		return null;
+	}
+	const cached = localModelPromises.get(modelName);
+	if (cached !== undefined) {
+		return cached;
 	}
 	const cacheDir = fastembedCacheDir();
 	mkdirSync(cacheDir, { recursive: true });
@@ -407,7 +409,7 @@ async function getLocalModel(): Promise<LocalEmbeddingModel | null> {
 		cacheDir,
 		showDownloadProgress: false,
 	});
-	localModelPromise = loading;
+	localModelPromises.set(modelName, loading);
 	try {
 		return await loading;
 	} catch (error) {
@@ -415,7 +417,7 @@ async function getLocalModel(): Promise<LocalEmbeddingModel | null> {
 			model: modelName,
 			error: String(error),
 		});
-		if (localModelPromise === loading) localModelPromise = null;
+		if (localModelPromises.get(modelName) === loading) localModelPromises.delete(modelName);
 		return null;
 	}
 }
@@ -493,7 +495,7 @@ export const setEmbeddingProvider = setEmbeddingProviderForTests;
 
 export function setLocalModelInitializerForTests(initializer: LocalModelInitializer | null | undefined): void {
 	localModelInitializer = initializer ?? defaultLocalModelInitializer;
-	localModelPromise = null;
+	localModelPromises.clear();
 	queryCache.clear();
 }
 
@@ -509,7 +511,7 @@ export const setLocalModelInitializer = setLocalModelInitializerForTests;
 
 export function resetEmbeddingProviderForTests(): void {
 	providerOverride = null;
-	localModelPromise = null;
+	localModelPromises.clear();
 	localModelInitializer = defaultLocalModelInitializer;
 	apiCallCount = 0;
 	queryCache.clear();
