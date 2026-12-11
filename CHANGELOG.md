@@ -4,7 +4,7 @@ Newest first. Each release is tagged `vX.Y.Z` on GitHub; the README, the pages i
 
 ## 0.40.0 (upstream engine ports, an admin skill, rules for every agent)
 
-Engine build 18.12.3-mnemosyne.23. Run `/hal-m-setup` once after updating; outside Claude Code, `bun bin/update.ts` or Update… on the Health tab.
+Engine build 18.12.3-mnemosyne.24. Run `/hal-m-setup` once after updating; outside Claude Code, `bun bin/update.ts` or Update… on the Health tab.
 
 1. **Opening the memory bank no longer takes the write lock.** A current bank is only read on open, so several clients on one shared bank stop waiting on each other ("database is locked"). WAL commits sync as NORMAL (engine change 41).
 2. **A memory keeps at most 8 links of each kind, and a big bank no longer slows each save.** Every new memory used to be linked to every similar one, so the link table grew with the square of the bank and saves, sleeps and recall slowed as it grew (2,000 similar notes: 4.6 million links, 142 ms per save; now 52 thousand links, 7 ms). Memories only link to live notes. Links made before this are trimmed to the strongest 8 of each kind in small slices during saves and sleep, which deletes the extra link rows only, never memories (engine changes 42 and 43).
@@ -14,6 +14,7 @@ Engine build 18.12.3-mnemosyne.23. Run `/hal-m-setup` once after updating; outsi
 6. New `hal-m-admin` skill (`skills/hal-m-admin/`), installed with the plugin. It teaches an agent the existing upkeep scripts and slash commands, with a read-first, confirm-before-changing rule set. It carries two scripts, `scripts/embed.ts` (the `/hal-m-embed` work) and `scripts/tags.ts` (list, save and apply tags the agent proposes, with the same checks and backup as `/hal-m-tags apply`), so an agent can run those two itself; each refuses to write without `--confirm`. It adds no MCP tool, no hook and no change to the slash commands; `tests/bun/admin-skill.spec.ts` checks its frontmatter and that every script and command it names exists.
 7. **Agents without the plugin are told the memory rules.** The MCP `initialize` reply of both the local server and `/mcp` now carries short instructions on when to recall and save; it names only the tools you serve and holds no memory content.
 8. New connection pages for each agent, with the scope model and a test matrix, in `docs/agents/`.
+9. **A retired memory no longer comes back through a sleep summary.** Invalidating a memory now also retires the summaries that were built from it (engine change 54).
 
 ## 0.39.1 (the server deploy keeps the container whole)
 
