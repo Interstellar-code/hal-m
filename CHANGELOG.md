@@ -2,6 +2,12 @@
 
 Newest first. Each release is tagged `vX.Y.Z` on GitHub; the README, the pages in `docs/` and DESIGN.md describe the contracts.
 
+## Unreleased (upstream ports from oh-my-pi mnemopi 19.x)
+
+Engine build 18.12.3-mnemosyne.19 and later. Run `/hal-m-setup` once after updating; outside Claude Code, `bun bin/update.ts` or Update… on the Health tab.
+
+1. **Opening the memory bank no longer takes the write lock.** A current bank is only read on open, so several clients on one shared bank stop waiting on each other ("database is locked"). WAL commits sync as NORMAL (engine change 41).
+
 ## 0.39.0 (the Activity feed pages back; releases publish an image)
 
 1. The Activity feed read only the newest 1,000 log lines, and the rotated backup was read only while the current file held fewer than that. Once the file passed 1,000 lines the backup was never read, so older writes were unreachable in the dashboard. `GET /api/activity` now returns an `older` cursor with each page, and `?older=<cursor>` reads the page before it, across the current file and the backup. The stream's own `cursor` is unchanged.
