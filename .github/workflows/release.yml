@@ -114,6 +114,27 @@ jobs:
         if: failure()
         run: docker logs halm || true
 
+  github-release:
+    name: publish GitHub release
+    needs: [check, publish, smoke-old-names]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Create release if absent
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          set -eu
+          tag="v$VERSION"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists; leaving it unchanged."
+          else
+            gh release create "$tag" --verify-tag --title "$tag" --generate-notes
+          fi
+
   smoke-old-names:
     name: build (embeddings 0, MNEMOSYNE names)
     needs: check
