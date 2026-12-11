@@ -2,7 +2,7 @@
 // /hal-m-setup (old alias /mnemosyne-setup) installs (engine/UPSTREAM.md,
 // change 3); its -mnemosyne.N build suffix stays (Stage 2 keep-list). No imports, so the
 // hooks, the proxy, scripts and Bun specs can all read it.
-export const ENGINE_BUILD = '18.12.3-mnemosyne.18'
+export const ENGINE_BUILD = '18.12.3-mnemosyne.19'
 
 // /hal-m-setup's limit on bin/install-engine.ts, and the installer's own
 // limits on its steps: the inner ones stay well below the outer one, so the
