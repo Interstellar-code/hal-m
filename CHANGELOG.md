@@ -2,11 +2,7 @@
 
 Newest first. Each release is tagged `vX.Y.Z` on GitHub; the README, the pages in `docs/` and DESIGN.md describe the contracts.
 
-## Unreleased
-
-1. New `hal-m-admin` skill (`skills/hal-m-admin/`), installed with the plugin. It teaches an agent the existing upkeep scripts and slash commands, with a read-first, confirm-before-changing rule set. It carries two scripts, `scripts/embed.ts` (the `/hal-m-embed` work) and `scripts/tags.ts` (list, save and apply tags the agent proposes, with the same checks and backup as `/hal-m-tags apply`), so an agent can run those two itself; each refuses to write without `--confirm`. It adds no MCP tool, no hook and no change to the slash commands; `tests/bun/admin-skill.spec.ts` checks its frontmatter and that every script and command it names exists.
-
-## Unreleased (upstream ports from oh-my-pi mnemopi 19.x)
+## 0.40.0 (upstream engine ports, an admin skill, rules for every agent)
 
 Engine build 18.12.3-mnemosyne.23. Run `/hal-m-setup` once after updating; outside Claude Code, `bun bin/update.ts` or Update… on the Health tab.
 
@@ -15,6 +11,9 @@ Engine build 18.12.3-mnemosyne.23. Run `/hal-m-setup` once after updating; outsi
 3. **Fewer junk facts, and sleep no longer rewrites your notes.** Decimals, prices and IP addresses stop being stored as versions; facts like "Drafting is active" keep the whole word; names in other scripts and words like "tôi" are handled; a plain-line extractor answer keeps up to 20 facts, not 5. Daily consolidation now stores ordinary notes as written (commands and punctuation kept) instead of rewriting them, and its log says `verbatim`, `mixed` or `aaak`. Text cut at a size limit no longer splits an emoji (engine changes 44 to 48).
 4. **Recall previews show the part of a long memory that matches.** A memory recalled for something past its first 500 characters used to show only its beginning; now the preview is the passage that matches your question, with … at each cut end, still marked `truncated` with its `full_length`. Local embeddings of a short question no longer cost a full 512-token pass, which cuts the automatic-recall timeouts that fell back to keyword-only results (engine changes 49 and 50).
 5. **Changing the embedding model can no longer wipe your vectors.** The new model now embeds every memory first, and the old vectors are replaced only when all of it worked; a missing key, an unreachable endpoint or a failed batch keeps the old ones and retries on the next open. A vector from a slow embedding call is dropped if the memory was edited or deleted meanwhile, and recall scores only vectors made by the current model (engine changes 51 to 53).
+6. New `hal-m-admin` skill (`skills/hal-m-admin/`), installed with the plugin. It teaches an agent the existing upkeep scripts and slash commands, with a read-first, confirm-before-changing rule set. It carries two scripts, `scripts/embed.ts` (the `/hal-m-embed` work) and `scripts/tags.ts` (list, save and apply tags the agent proposes, with the same checks and backup as `/hal-m-tags apply`), so an agent can run those two itself; each refuses to write without `--confirm`. It adds no MCP tool, no hook and no change to the slash commands; `tests/bun/admin-skill.spec.ts` checks its frontmatter and that every script and command it names exists.
+7. **Agents without the plugin are told the memory rules.** The MCP `initialize` reply of both the local server and `/mcp` now carries short instructions on when to recall and save; it names only the tools you serve and holds no memory content.
+8. New connection pages for each agent, with the scope model and a test matrix, in `docs/agents/`.
 
 ## 0.39.1 (the server deploy keeps the container whole)
 
