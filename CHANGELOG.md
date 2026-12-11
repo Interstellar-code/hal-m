@@ -2,11 +2,22 @@
 
 Newest first. Each release is tagged `vX.Y.Z` on GitHub; the README, the pages in `docs/` and DESIGN.md describe the contracts.
 
+## Unreleased
+
+1. New `hal-m-admin` skill (`skills/hal-m-admin/`), installed with the plugin. It teaches an agent the existing upkeep scripts and slash commands, with a read-first, confirm-before-changing rule set. It carries two scripts, `scripts/embed.ts` (the `/hal-m-embed` work) and `scripts/tags.ts` (list, save and apply tags the agent proposes, with the same checks and backup as `/hal-m-tags apply`), so an agent can run those two itself; each refuses to write without `--confirm`. It adds no MCP tool, no hook and no change to the slash commands; `tests/bun/admin-skill.spec.ts` checks its frontmatter and that every script and command it names exists.
+
 ## Unreleased (upstream ports from oh-my-pi mnemopi 19.x)
 
 Engine build 18.12.3-mnemosyne.19 and later. Run `/hal-m-setup` once after updating; outside Claude Code, `bun bin/update.ts` or Update… on the Health tab.
 
 1. **Opening the memory bank no longer takes the write lock.** A current bank is only read on open, so several clients on one shared bank stop waiting on each other ("database is locked"). WAL commits sync as NORMAL (engine change 41).
+
+## 0.39.1 (the server deploy keeps the container whole)
+
+1. `docker/unraid/deploy-hal-m.sh` read the container's environment back from the running container. A container the script made carries only what the script last gave it, so the Unraid hook lost `TAILSCALE_*`, `HOST_*` and `ORG_*` and Tailscale came up unregistered, needing approval by hand. The environment is now written out in full, and the server's settings come from the Unraid template by their `Target`, whichever of the `HALM_` or `MNEMOSYNE_` names it carries.
+2. The deploy stops before it removes anything when the dashboard password, the bind address or the Tailscale state directory is missing. Without the state directory the container registers a new node, and without a bind address the server answers on the LAN, which the docs say it must not.
+3. The rollback keeps the image the container had, by id, as `hal-m:rollback-running`, so a deploy that does not come up healthy always has something to put back, whether or not the running image carried a release label. The command also works as often as it is needed: it falls back to that image when there is no pointer, and it no longer points the Unraid template at a local tag it cannot pull.
+4. The rollback pointer no longer names the release that is running, so `--rollback` recovers the earlier release instead of redeploying the same one and reporting success.
 
 ## 0.39.0 (the Activity feed pages back; releases publish an image)
 
