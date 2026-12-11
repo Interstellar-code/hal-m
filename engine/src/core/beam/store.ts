@@ -3,12 +3,20 @@ import { logger, withLoopPhase } from "@oh-my-pi/pi-utils";
 import { transaction } from "../../db";
 import { toUtcIso } from "../../util/datetime";
 import { generateId } from "../../util/ids";
-import { cosineSimilarity, currentEmbeddingModel, embeddingsDisabled } from "../embeddings";
+import { cosineSimilarity, currentEmbeddingModel, embed, embeddingsDisabled } from "../embeddings";
 import { EpisodicGraph } from "../episodic-graph";
 import { countExtractedFactCategories, extractFactCategoriesSafe } from "../extraction";
 import { getMnemopiRuntimeOptions, withMnemopiRuntimeOptions } from "../runtime-options";
 import { storeExtractedFactCategories } from "./consolidate";
-import { decodeVector, type EmbedItem, scheduleEmbedding, vecAvailable, vecInsert } from "./helpers";
+import {
+	decodeVector,
+	type EmbedItem,
+	insertLiveEmbeddings,
+	scheduleEmbedding,
+	type StagedEmbedding,
+	vecAvailable,
+	vecInsert,
+} from "./helpers";
 import type {
 	BeamEvent,
 	BeamMemoryState,
@@ -389,23 +397,84 @@ function rowToDict(row: Row): Row {
  *  embedding request instead of embedding the whole corpus in one call. */
 const EMBED_REBUILD_BATCH = 128;
 
+/** A live memory row as an embedding rebuild reads it, before its column types are checked. The rowid is read
+ * as decimal text: it is a signed 64-bit integer, which a JS number rounds past 2^53, and for a row with no id
+ * it is the only locator. */
+interface LiveMemoryRow {
+	readonly tableName: string;
+	readonly rowid: string;
+	readonly memoryId: unknown;
+	readonly content: unknown;
+}
+
+/** How many skipped rows one embedding rebuild names one by one; one more line counts them all. */
+const SKIPPED_ROWS_LOGGED = 10;
+
+/** The text embedded once, under a new model, to check the provider answers before any stored vector is touched. */
+const EMBEDDING_PROBE_TEXT = "mnemopi embedding probe";
+
+/**
+ * The rows an embedding rebuild can embed: those with a text id and text to embed.
+ *
+ * SQLite does not hold a row to its declared column types: a TEXT column keeps a BLOB as it was written, and
+ * `id TEXT PRIMARY KEY` on a rowid table admits NULL. A file rebuilt by SQLite's `.recover` can hold such a
+ * row. One of them must neither stop the store from opening nor abort the rebuild for every other memory, so
+ * it is skipped. A skipped row gets no vector, so a later open can select and skip it again: each open logs
+ * the first `SKIPPED_ROWS_LOGGED` skipped rows with the table and rowid that find them, and, when it skips
+ * more, one line with the total, so a badly damaged file cannot flood the log.
+ */
+function embeddableRows(rows: readonly LiveMemoryRow[]): EmbedItem[] {
+	const items: EmbedItem[] = [];
+	let skipped = 0;
+	for (const { tableName, rowid, memoryId, content } of rows) {
+		if (typeof memoryId === "string" && typeof content === "string") {
+			items.push({ memoryId, content });
+			continue;
+		}
+		skipped += 1;
+		if (skipped > SKIPPED_ROWS_LOGGED) continue;
+		logger.warn("mnemopi: embedding rebuild skipped a memory row that has no text id or no text", {
+			table: tableName,
+			rowid,
+			id: typeof memoryId === "string" ? memoryId : null,
+			idType: sqliteStorageClass(memoryId),
+			contentType: sqliteStorageClass(content),
+		});
+	}
+	if (skipped > SKIPPED_ROWS_LOGGED) {
+		logger.warn("mnemopi: embedding rebuild skipped more memory rows that have no text id or no text", {
+			skipped,
+			logged: SKIPPED_ROWS_LOGGED,
+		});
+	}
+	return items;
+}
+
+/** SQLite storage class of a value bun:sqlite returned. */
+function sqliteStorageClass(value: unknown): string {
+	if (value === null) return "null";
+	if (value instanceof Uint8Array) return "blob";
+	if (typeof value === "string") return "text";
+	return Number.isInteger(value) ? "integer" : "real";
+}
+
 /**
  * Reconcile stored embeddings against the active embedding model at store open.
  *
- * Every `memory_embeddings` row is stamped with the model that produced it (see
- * `runEmbedding` in `helpers.ts`). When the configured embedding model changes,
- * its vector dimension changes too, so the previously-stored vectors are no
- * longer comparable. On a mismatch we wipe every stored vector — the
- * `memory_embeddings` table, the `episodic_memory.binary_vector` column, and the
- * sqlite-vec `vec_episodes` index — then enqueue all live memories for
- * background re-embedding under the new model via `scheduleEmbedding`.
+ * Every `memory_embeddings` row is stamped with the model that produced it (see `runEmbedding` in
+ * `helpers.ts`). When the configured embedding model changes, its vector dimension changes too, so the
+ * previously-stored vectors are no longer comparable. On a mismatch we embed one probe text with the new
+ * model. Once it answers we embed the whole corpus under the new model in memory. Only when every batch
+ * comes back do we replace the stored vectors (the stale-model rows of `memory_embeddings`, the
+ * `episodic_memory.binary_vector` column, and the sqlite-vec `vec_episodes` index) in one transaction, so a
+ * failed batch leaves the old vectors in place. The work runs as a tracked background task on
+ * `beam.pendingExtractions`, so `flushExtractions()` drains it.
  *
- * Runs once per store open; a fresh store (no embeddings) or an already-current
- * store is a no-op. The destructive wipe is skipped whenever it could not be
- * rebuilt — embeddings disabled via the runtime option OR the
- * `MNEMOPI_NO_EMBEDDINGS` env, or an unresolved (empty) active model — so a
- * stale-but-valid corpus is never destroyed without a replacement. MUST run
- * inside the active runtime-options scope so `currentEmbeddingModel()` /
+ * Runs once per store open; a fresh store (no embeddings) or an already-current store is a no-op. Nothing is
+ * deleted whenever it could not be rebuilt: embeddings disabled via the runtime option OR the
+ * `MNEMOPI_NO_EMBEDDINGS` env, an unresolved (empty) active model, or a provider that does not answer the
+ * probe (missing key, unreachable endpoint). A stale-but-valid corpus is never destroyed without a
+ * replacement. MUST run inside the active runtime-options scope so `currentEmbeddingModel()` /
  * `embeddingsDisabled()` reflect the per-instance configuration.
  */
 export function reconcileEmbeddingModel(beam: BeamMemoryState): void {
@@ -425,51 +494,115 @@ export function reconcileEmbeddingModel(beam: BeamMemoryState): void {
 	// (NULL/unstamped counts as a mismatch via `IS NOT`).
 	const mismatch = beam.db.query("SELECT 1 FROM memory_embeddings WHERE model IS NOT ? LIMIT 1").get(active);
 	if (mismatch) {
-		const staleModels = beam.db
-			.query("SELECT DISTINCT model FROM memory_embeddings WHERE model IS NOT ?")
-			.all(active) as { model: string | null }[];
-		const live = beam.db
-			.query(`
-				SELECT id AS memoryId, COALESCE(embed_text, content) AS content FROM working_memory WHERE superseded_by IS NULL
-				UNION ALL
-				SELECT id AS memoryId, content FROM episodic_memory WHERE superseded_by IS NULL
-			`)
-			.all() as EmbedItem[];
-
-		transaction(beam.db, () => {
-			beam.db.run("DELETE FROM memory_embeddings");
-			beam.db.run("UPDATE episodic_memory SET binary_vector = NULL");
-			if (vecAvailable(beam.db)) {
-				try {
-					beam.db.run("DELETE FROM vec_episodes");
-				} catch {
-					// sqlite-vec cleanup is best-effort; rebuild correctness takes precedence.
+		// Replace stored vectors only once the whole corpus embeds under the new model. A missing key, an
+		// unreachable endpoint, or a failed batch keeps the stale vectors; the next open retries.
+		const migrate = async (): Promise<void> => {
+			try {
+				const probe = await embed([EMBEDDING_PROBE_TEXT]);
+				if (probe?.length !== 1) {
+					logger.warn("mnemopi: embedding provider did not answer; keeping stored embeddings", { to: active });
+					return;
 				}
-			}
-		});
+				const staleModels = beam.db
+					.query("SELECT DISTINCT model FROM memory_embeddings WHERE model IS NOT ?")
+					.all(active) as { model: string | null }[];
+				const live = embeddableRows(
+					beam.db
+						.query(`
+							SELECT 'working_memory' AS tableName, CAST(rowid AS TEXT) AS rowid, id AS memoryId,
+								COALESCE(embed_text, content) AS content
+							FROM working_memory WHERE superseded_by IS NULL
+							UNION ALL
+							SELECT 'episodic_memory' AS tableName, CAST(rowid AS TEXT) AS rowid, id AS memoryId, content
+							FROM episodic_memory WHERE superseded_by IS NULL
+						`)
+						.all() as LiveMemoryRow[],
+				);
 
-		logger.info("mnemopi: embedding model changed, rebuilding", {
-			from: staleModels.map(row => row.model ?? "(unstamped)"),
-			to: active,
-			count: live.length,
-		});
-		rebuild(live);
+				// Embed the whole corpus before touching anything stored. embed() handles the provider's
+				// per-request cap; a failed chunk abandons the rebuild and leaves the stored vectors alone.
+				const toEmbed = live.filter(item => item.content.trim() !== "");
+				const staged: StagedEmbedding[] = [];
+				for (let offset = 0; offset < toEmbed.length; offset += EMBED_REBUILD_BATCH) {
+					const chunk = toEmbed.slice(offset, offset + EMBED_REBUILD_BATCH);
+					const vectors = await embed(chunk.map(item => item.content));
+					if (vectors === null || vectors.length !== chunk.length) {
+						logger.warn("mnemopi: embedding rebuild incomplete; keeping stored embeddings", {
+							to: active,
+							embedded: staged.length,
+							total: toEmbed.length,
+						});
+						return;
+					}
+					chunk.forEach((item, index) => {
+						const vector = vectors[index];
+						if (vector !== undefined) {
+							staged.push({
+								memoryId: item.memoryId,
+								content: item.content,
+								json: JSON.stringify(Array.from(vector)),
+							});
+						}
+					});
+				}
+
+				transaction(beam.db, () => {
+					// Only stale-model rows go. A vector that a concurrent remember() or update() stamped
+					// under the active model survives. Each staged insert also revalidates its source text.
+					beam.db.query("DELETE FROM memory_embeddings WHERE model IS NOT ?").run(active);
+					beam.db.run("UPDATE episodic_memory SET binary_vector = NULL");
+					if (vecAvailable(beam.db)) {
+						try {
+							beam.db.run("DELETE FROM vec_episodes");
+						} catch {
+							// sqlite-vec cleanup is best-effort; rebuild correctness takes precedence.
+						}
+					}
+					insertLiveEmbeddings(beam.db, staged, active);
+				});
+				beam.caches.queryCache?.invalidate();
+
+				logger.info("mnemopi: embedding model changed, rebuilt", {
+					from: staleModels.map(row => row.model ?? "(unstamped)"),
+					to: active,
+					count: staged.length,
+				});
+			} catch (error) {
+				// A store closed during shutdown lands here; the next open resumes from the stamps.
+				logger.debug("mnemopi: embedding migration aborted", { error: String(error) });
+			}
+		};
+		const task = withMnemopiRuntimeOptions(getMnemopiRuntimeOptions(), migrate);
+		const pending = beam.pendingExtractions;
+		if (pending !== undefined) {
+			pending.add(task);
+			void task.finally(() => pending.delete(task));
+		}
 		return;
 	}
 
-	// No stale embeddings, but a previously-interrupted rebuild (a failed embed or a process
-	// exit after the wipe) can leave live memories with no active-model embedding. Treating an
-	// empty/partial table as "reconciled" would strand them FTS-only, so re-enqueue any live
-	// row still missing an active-model embedding.
-	const missing = beam.db
-		.query(`
-			SELECT id AS memoryId, COALESCE(embed_text, content) AS content FROM working_memory
-			WHERE superseded_by IS NULL AND id NOT IN (SELECT memory_id FROM memory_embeddings WHERE model = ?)
-			UNION ALL
-			SELECT id AS memoryId, content FROM episodic_memory
-			WHERE superseded_by IS NULL AND id NOT IN (SELECT memory_id FROM memory_embeddings WHERE model = ?)
-		`)
-		.all(active, active) as EmbedItem[];
+	// No stale embeddings, but a previously-interrupted rebuild (a failed embed or a process exit) can leave
+	// live memories with no active-model embedding. Treating an empty/partial table as "reconciled" would
+	// strand them FTS-only, so re-enqueue any live row still missing an active-model embedding. The anti-join
+	// is NOT EXISTS, not NOT IN: `x NOT IN (subquery)` is NULL, never true, when x is NULL and the subquery
+	// returns a row, or when the subquery returns a NULL. It would drop a row with no id before
+	// embeddableRows() reports it, and one active-model vector with no memory_id would hide every missing memory.
+	const missing = embeddableRows(
+		beam.db
+			.query(`
+				SELECT 'working_memory' AS tableName, CAST(m.rowid AS TEXT) AS rowid, m.id AS memoryId,
+					COALESCE(m.embed_text, m.content) AS content
+				FROM working_memory AS m
+				WHERE m.superseded_by IS NULL
+					AND NOT EXISTS (SELECT 1 FROM memory_embeddings AS e WHERE e.memory_id = m.id AND e.model = ?1)
+				UNION ALL
+				SELECT 'episodic_memory' AS tableName, CAST(m.rowid AS TEXT) AS rowid, m.id AS memoryId, m.content
+				FROM episodic_memory AS m
+				WHERE m.superseded_by IS NULL
+					AND NOT EXISTS (SELECT 1 FROM memory_embeddings AS e WHERE e.memory_id = m.id AND e.model = ?1)
+			`)
+			.all(active) as LiveMemoryRow[],
+	);
 	if (missing.length === 0) return;
 	logger.info("mnemopi: resuming interrupted embedding rebuild", { to: active, count: missing.length });
 	rebuild(missing);
