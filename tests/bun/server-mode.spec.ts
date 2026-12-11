@@ -363,6 +363,9 @@ describe('the server, end to end', () => {
     // /mcp: initialize answered here; tools/list and a recall go through the proxy.
     const init = await json(await fetch(`${base}/mcp`, { method: 'POST', headers: auth, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'cursor', version: '1' } } }) }))
     expect(init.result.serverInfo.name).toBe('mnemosyne')
+    // The rules ride in the initialize reply, so an agent with no plugin is told when to save and recall.
+    expect(init.result.instructions).toContain('# Long-term memory (HAL-M)')
+    expect(init.result.instructions).toContain('memory_remember')
     const note = await fetch(`${base}/mcp`, { method: 'POST', headers: auth, body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) })
     expect(note.status).toBe(202)
     const list = await json(await fetch(`${base}/mcp`, { method: 'POST', headers: auth, body: JSON.stringify({ jsonrpc: '2.0', id: 'a', method: 'tools/list' }) }))

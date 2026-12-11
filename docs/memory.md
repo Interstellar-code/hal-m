@@ -128,6 +128,7 @@ With `externalMcp` on, `~/.hal-m/bin/hal-m-mcp` serves the six memory tools over
 2. It uses `global` memories by default; set `HALM_OWNER` to a `project-…` owner to use a project's. It recalls every `global`-scope memory but can change only its own owner's.
 3. Outside agents cannot pin, use `replaces`, set a trust tier or get automatic extraction.
 4. After a plugin update, run `/hal-m-setup` and restart the client.
+5. The server's `initialize` reply carries short rules (`instructions`): when to recall and save, that `kind` and tags are required, and no secrets. Clients that show server instructions to the model, such as Codex, pass them on without any plugin. They name the tools plainly (`memory_remember`) and follow `tools.externalAllow`. The Claude Code plugin keeps its own rules block and is unchanged.
 
 The plugin keeps `~/.hal-m` owner-only (`700`) on macOS and Linux. Do not wrap the server in an HTTP bridge without authentication.
 

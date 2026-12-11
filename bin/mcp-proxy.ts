@@ -33,6 +33,7 @@ import { dirname, join } from 'node:path'
 import { activityLine, callOutcome, callText, TOOL_ACTIONS } from '../hooks/activity-log'
 import type { ActivityAction } from '../hooks/activity-log'
 import { ENGINE_BUILD } from '../hooks/engine-build'
+import { serverInstructions } from '../hooks/instructions'
 import { admit, guardConfigOf } from '../hooks/guard'
 import { expiresInDaysProblem, KIND_NAMES, kindProblem, missingKindMessage, validUntilFor } from '../hooks/kinds'
 import { cutNote, engineTool, getNotFound, isCut, MEMORY_ID, mnemosyneGet, mnemosyneStats, publicTool, RECALL_DESCRIPTION_CUT, visibleTo } from '../hooks/surface'
@@ -434,6 +435,12 @@ for await (const line of lines(engine.stdout)) {
       .filter((tool: { name: string }) => ALLOWED.has(tool.name) && (settings.tools.externalAllow as readonly string[]).includes(tool.name))
   }
   if (message?.result?.serverInfo?.name === 'mnemopi') message.result.serverInfo.name = KEPT.serverInfoName
+  // Outside agents get the rules in the initialize reply (hooks/instructions.ts); the engine sends none of its own.
+  if (message?.result?.serverInfo !== undefined && message.result.instructions === undefined) {
+    const settings = settingsNow()
+    const instructions = serverInstructions(settings.tools.externalAllow as readonly string[], settings.tags.maxPerMemory)
+    if (instructions !== '') message.result.instructions = instructions
+  }
   const text = message?.result?.content?.[0]
   const call = pending.get(message?.id)
   pending.delete(message?.id)
