@@ -43,4 +43,4 @@ In a new chat ask something you saved earlier. You should see a memory tool call
 
 ## Limits
 
-The dashboard's "MCP connection" card copies a `mcpServers` JSON with `type: http`, which is the Claude Code and Cursor shape, not what Claude Desktop's config file takes.
+The dashboard's "MCP connection" card now has a "Claude Desktop and claude.ai" block with the connector settings. Its "Cursor" block is the `mcpServers` JSON with `type: http` that the card used to label "Cursor or Claude Desktop"; that shape suits Cursor and Claude Code, not Claude Desktop's config file.

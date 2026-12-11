@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ROOT } from './helpers'
-import { baseUrl, checkKeyName, drawMcp, loadKeys, loginErrorText, mcpJson, newMcpState, parseKeys, parseSession, pluginSettingsText, retryAfterSeconds, type McpHost } from '../../ui/server-mode'
+import { agentSnippets, baseUrl, checkKeyName, drawMcp, loadKeys, loginErrorText, mcpJson, newMcpState, parseKeys, parseSession, pluginSettingsText, retryAfterSeconds, type McpHost } from '../../ui/server-mode'
 
 const MARKUP = '<img src=x onerror=alert(1)>'
 
@@ -62,6 +62,48 @@ describe('reading the server-mode replies', () => {
     expect(json).toContain('\n  "mcpServers"')
     // F-m4: never 'hal-m' (another client's tools would share the plugin's mcp__hal-m__ prefix), never 'mnemosyne'.
     expect(Object.keys(JSON.parse(json).mcpServers)).toEqual(['hal-m-memory'])
+  })
+})
+
+describe('agentSnippets', () => {
+  const key = 'mn_abcd1234_' + 'k'.repeat(43)
+  const snippets = agentSnippets('https://m.ts.net', key)
+  const byId = (id: string) => snippets.find(snippet => snippet.id === id)!.text
+
+  test('one block per agent, Cursor\'s unchanged from before', () => {
+    expect(snippets.map(snippet => snippet.id)).toEqual(['claude-code-mcp', 'claude-desktop', 'codex', 'omp', 'antigravity', 'opencode', 'cursor'])
+    expect(byId('cursor')).toBe(mcpJson('https://m.ts.net', key))
+    expect(new Set(snippets.map(snippet => snippet.button)).size).toBe(snippets.length)
+  })
+
+  test('every block points at /mcp and uses the hal-m-memory name, never hal-m or mnemosyne', () => {
+    for (const snippet of snippets) {
+      if (snippet.id !== 'claude-desktop') expect(snippet.text).toContain('hal-m-memory')
+      expect(snippet.text).toContain('https://m.ts.net/mcp')
+      expect(snippet.text).not.toMatch(/mcp__hal-m__|mnemosyne/)
+    }
+  })
+
+  test('where the agent reads an environment variable the key is only in the export line', () => {
+    for (const id of ['codex', 'omp', 'opencode']) {
+      const text = byId(id)
+      expect(text.match(new RegExp(key, 'g'))?.length).toBe(1)
+      expect(text).toContain(`export HALM_KEY=${key}`)
+    }
+    expect(byId('codex')).toContain('bearer_token_env_var = "HALM_KEY"')
+    expect(byId('omp')).toContain('${HALM_KEY}')
+    expect(byId('opencode')).toContain('{env:HALM_KEY}')
+  })
+
+  test('the shapes each agent takes', () => {
+    expect(byId('claude-code-mcp')).toBe(`claude mcp add --transport http hal-m-memory https://m.ts.net/mcp --header "Authorization: Bearer ${key}"`)
+    expect(byId('claude-desktop')).toContain(`Value: Bearer ${key}`)
+    const omp = JSON.parse(byId('omp').split('\n').filter(line => !line.startsWith('//') && !line.startsWith('export')).join('\n'))
+    expect(omp.mcpServers['hal-m-memory']).toEqual({ type: 'http', url: 'https://m.ts.net/mcp', headers: { Authorization: 'Bearer ${HALM_KEY}' } })
+    const agy = JSON.parse(byId('antigravity').split('\n').slice(1).join('\n'))
+    expect(agy.mcpServers['hal-m-memory']).toEqual({ serverUrl: 'https://m.ts.net/mcp', headers: { Authorization: `Bearer ${key}` } })
+    const opencode = JSON.parse(byId('opencode').split('\n').filter(line => !line.startsWith('//') && !line.startsWith('export')).join('\n'))
+    expect(opencode.mcp['hal-m-memory']).toMatchObject({ type: 'remote', oauth: false })
   })
 })
 
@@ -206,10 +248,12 @@ describe('the MCP connection card', () => {
     box.button('Copy key').fire('click')
     box.button('Copy plugin settings').fire('click')
     box.button('Copy MCP JSON').fire('click')
+    box.button('Copy Codex setup').fire('click')
     await tick()
     expect(copied[0]).toBe('mn_efgh5678_secret')
     expect(copied[1]).toBe('serverUrl: https://m.ts.net\nserverKey: mn_efgh5678_secret')
     expect(JSON.parse(copied[2]!).mcpServers['hal-m-memory'].url).toBe('https://m.ts.net/mcp')
+    expect(copied[3]).toContain('bearer_token_env_var = "HALM_KEY"')
     expect(box.all().filter(node => node.tagName === 'td').map(node => node.textContent)).toContain('Work laptop')
     box.button('Done').fire('click')
     expect(box.textContent).not.toContain('mn_efgh5678_secret')

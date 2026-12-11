@@ -16,7 +16,7 @@ How it fits together, and what "automatic" means for each agent: [concepts.md](c
 ## What you need
 
 1. A running HAL-M server ([docs/server.md](../server.md)) reachable from the PC, for example over Tailscale or Funnel.
-2. A device key: dashboard, Settings, MCP connection, create a key. It is shown once. Make one per agent per PC if you want a readable activity log (a save is recorded as `mcp:<device name>`); one key for several agents works too.
+2. A device key: dashboard, Settings, MCP connection, create a key. It is shown once, with a copy block for each agent below. Make one per agent per PC if you want a readable activity log (a save is recorded as `mcp:<device name>`); one key for several agents works too.
 3. Keep the key out of files you commit. Where an agent can read it from an environment variable, use that.
 
 In every snippet in these pages, `<server-url>` is your server's address (for example `https://hal-m.<tailnet>.ts.net`) and `<device-key>` is the key. Nothing here holds a real key.
