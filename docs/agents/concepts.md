@@ -44,3 +44,7 @@ HAL-M keeps facts across sessions and repos. Recall before answering about past 
 - memory_recall covers this project's memories and the shared global ones.
 - Use memory_forget only to delete.
 ```
+
+## The usage skill
+
+`skills/hal-m-memory/SKILL.md` is the long version of the rules: when to recall, what to save and with which kind, how to avoid duplicates, project versus global memory, and what to do when the guard refuses a save. It is plain Agent Skills format, so any agent that loads skills can use it. The Claude Code plugin ships it (the plugin's `skills/` folder is loaded automatically). For other agents, copy the `hal-m-memory` folder into the folder where that agent looks for skills; OMP reads skills from `.claude/`, `.codex/` and `.agents/`. The always-on rules above stay the thing that makes recall and saving happen; the skill only adds detail when the agent decides it is needed. Store upkeep (backups, expiry, tags, embeddings) is the separate `hal-m-admin` skill.
