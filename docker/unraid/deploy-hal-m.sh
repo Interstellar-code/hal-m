@@ -75,8 +75,14 @@ if [ -n "$OLD_IMAGE" ]; then
   docker tag "$OLD_IMAGE" hal-m:rollback-running >/dev/null 2>&1 || true
   if [ -n "$OLD" ]; then
     docker tag "$OLD_IMAGE" "hal-m:rollback-$OLD" >/dev/null 2>&1 || true
-    printf '%s\n' "$OLD" > /mnt/cache/appdata/hal-m-deployed-previous
-    say "   kept hal-m:rollback-$OLD as the rollback"
+    # The previous release is only the one before this one: recording the
+    # release that is running now would make --rollback redeploy it.
+    if [ "$OLD" != "$NEW" ]; then
+      printf '%s\n' "$OLD" > /mnt/cache/appdata/hal-m-deployed-previous
+      say "   kept hal-m:rollback-$OLD as the rollback"
+    else
+      say "   kept hal-m:rollback-running (already on $NEW)"
+    fi
   else
     say "   kept hal-m:rollback-running (the running image had no release label)"
   fi
@@ -202,4 +208,9 @@ if [ -f "$TEMPLATE" ]; then
 fi
 
 printf '%s\n' "$NEW" > /mnt/cache/appdata/hal-m-deployed
+# After a rollback the release it pointed at is the one running now, so the
+# pointer is cleared: rolling back again would redeploy the same release.
+if [ "$ROLLBACK" = 1 ]; then
+  rm -f /mnt/cache/appdata/hal-m-deployed-previous
+fi
 say "== done: $NAME runs release $NEW =="
