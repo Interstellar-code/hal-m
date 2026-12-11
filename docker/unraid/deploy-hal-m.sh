@@ -103,19 +103,33 @@ ENVFILE=$(mktemp)
   echo "TAILSCALE_SERVE_PORT=8787"
   echo "TAILSCALE_USERSPACE_NETWORKING=true"
   echo "TAILSCALE_USE_SSH=false"
-  # The server's own settings: the Unraid template is the source of truth for
-  # the password (the running container may be one this script made, and a
-  # deploy must not depend on the container it is replacing).
+  # The server's own settings, read from the Unraid template: it is the source
+  # of truth, and a deploy must not depend on the container it is replacing.
+  # The template names them HALM_* or MNEMOSYNE_* depending on its age, so
+  # each setting is looked up by its Target, whichever prefix it carries.
   if [ -f "$TEMPLATE" ]; then
-    pw=$(sed -n 's/.*Target="MNEMOSYNE_UI_PASSWORD"[^>]*>\([^<]*\)<.*/\1/p' "$TEMPLATE" | head -1)
-    [ -n "$pw" ] && echo "MNEMOSYNE_UI_PASSWORD=$pw"
+    for setting in UI_PASSWORD BIND PUBLIC_URL EXPIRE_UNUSED_DAYS; do
+      value=$(sed -n "s/.*Target=\"[A-Z_]*${setting}\"[^>]*>\([^<]*\)<.*/\1/p" "$TEMPLATE" | head -1)
+      [ -n "$value" ] || continue
+      case "$setting" in
+        UI_PASSWORD) echo "MNEMOSYNE_UI_PASSWORD=$value" ;;
+        BIND) echo "MNEMOSYNE_BIND=$value" ;;
+        PUBLIC_URL) echo "MNEMOSYNE_PUBLIC_URL=$value" ;;
+        EXPIRE_UNUSED_DAYS) echo "MNEMOSYNE_EXPIRE_UNUSED_DAYS=$value" ;;
+      esac
+    done
   fi
-  docker inspect "$NAME" --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null \
-    | grep -E '^(MNEMOSYNE_UI_PASSWORD|HALM_UI_PASSWORD|MNEMOSYNE_BIND|HALM_BIND|MNEMOSYNE_PUBLIC_URL|HALM_PUBLIC_URL|MNEMOSYNE_EXPIRE_UNUSED_DAYS|HALM_EXPIRE_UNUSED_DAYS)='
 } > "$ENVFILE"
 
-grep -q 'MNEMOSYNE_UI_PASSWORD=\|HALM_UI_PASSWORD=' "$ENVFILE" \
-  || die "no dashboard password found in $TEMPLATE; set one in Unraid and try again"
+grep -q '^MNEMOSYNE_UI_PASSWORD=.' "$ENVFILE" \
+  || die "no dashboard password in $TEMPLATE; set one in Unraid and try again"
+grep -q '^MNEMOSYNE_BIND=.' "$ENVFILE" \
+  || die "no bind address in $TEMPLATE; set one in Unraid and try again"
+# The Tailscale state directory is what holds the approved device identity.
+# Without it the container registers a new node and needs approving by hand,
+# so a deploy stops here rather than quietly losing the identity.
+grep -q '^TAILSCALE_STATE_DIR=.' "$ENVFILE" \
+  || die "no Tailscale state directory in the environment; refusing to replace the container"
 
 trap 'rm -f "$ENVFILE"' EXIT
 
