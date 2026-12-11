@@ -74,6 +74,63 @@ export function mcpJson(url: string, key: string): string {
   return JSON.stringify({ mcpServers: { [MCP_SERVER_KEY]: { type: 'http', url: `${url}/mcp`, headers: { Authorization: `Bearer ${key}` } } } }, null, 2)
 }
 
+/** One agent's copy block on the "MCP connection" card. `button` is the copy button's text. */
+export type AgentSnippet = { id: string; label: string; button: string; text: string; note?: string }
+
+/**
+ * What each agent takes, with the new key filled in (docs/agents has the full pages). The key shows on the card once, as it
+ * always has. Agents that read an environment variable get `export HALM_KEY=...` beside the file, so the key stays out of it.
+ * The Cursor entry is mcpJson, unchanged: it was labelled "Cursor or Claude Desktop", and Claude Desktop's own entry is now below.
+ */
+export function agentSnippets(url: string, key: string): AgentSnippet[] {
+  const mcp = `${url}/mcp`
+  const exportKey = `export HALM_KEY=${key}`
+  const json = (value: unknown) => JSON.stringify(value, null, 2)
+  return [
+    {
+      id: 'claude-code-mcp',
+      label: 'Claude Code, plain MCP (without the plugin)',
+      button: 'Copy command',
+      text: `claude mcp add --transport http ${MCP_SERVER_KEY} ${mcp} --header "Authorization: Bearer ${key}"`,
+      note: 'Tools only. The plugin settings above also give automatic recall.',
+    },
+    {
+      id: 'claude-desktop',
+      label: 'Claude Desktop and claude.ai (custom connector)',
+      button: 'Copy connector settings',
+      text: `URL: ${mcp}\nAuthentication: No sign-in\nRequest header: Authorization\nValue: Bearer ${key}`,
+      note: 'Customize, Connectors, Add custom connector. Request headers is a beta that not every plan has; docs/agents/claude-desktop.md has the fallback.',
+    },
+    {
+      id: 'codex',
+      label: 'Codex CLI',
+      button: 'Copy Codex setup',
+      text: `# ~/.codex/config.toml\n[mcp_servers.${MCP_SERVER_KEY}]\nurl = "${mcp}"\nbearer_token_env_var = "HALM_KEY"\n\n# in your shell profile\n${exportKey}`,
+    },
+    {
+      id: 'omp',
+      label: 'OMP (oh-my-pi)',
+      button: 'Copy OMP setup',
+      text: `// ~/.omp/agent/mcp.json\n${json({ mcpServers: { [MCP_SERVER_KEY]: { type: 'http', url: mcp, headers: { Authorization: 'Bearer ${HALM_KEY}' } } } })}\n\n// in your shell profile\n${exportKey}`,
+      note: 'Turn OMP\'s built-in memory off, or memories are duplicated: docs/agents/omp.md.',
+    },
+    {
+      id: 'antigravity',
+      label: 'Google Antigravity',
+      button: 'Copy Antigravity setup',
+      text: `// ~/.gemini/config/mcp_config.json\n${json({ mcpServers: { [MCP_SERVER_KEY]: { serverUrl: mcp, headers: { Authorization: `Bearer ${key}` } } } })}`,
+      note: 'This file holds the key: keep it out of git.',
+    },
+    {
+      id: 'opencode',
+      label: 'OpenCode',
+      button: 'Copy OpenCode setup',
+      text: `// opencode.json\n${json({ mcp: { [MCP_SERVER_KEY]: { type: 'remote', url: mcp, headers: { Authorization: 'Bearer {env:HALM_KEY}' }, oauth: false } } })}\n\n// in your shell profile\n${exportKey}`,
+    },
+    { id: 'cursor', label: 'Cursor', button: 'Copy MCP JSON', text: mcpJson(url, key) },
+  ]
+}
+
 export const PLUGIN_NOTE = 'These go into the HAL-M plugin\'s settings in Claude Code: /plugin → hal-m → configure.'
 
 // ---- The Settings card ----
@@ -218,7 +275,10 @@ export function drawMcp(state: McpState, host: McpHost, redraw: () => void): HTM
     box.append(el('p', `Key for "${state.created.name}". Copy it now: it is not shown again.`, 'mcp-new-title'))
     box.append(copyBlock('Copy key', key, host, false))
     box.append(el('p', 'Claude Code (HAL-M plugin)', 'set-label'), copyBlock('Copy plugin settings', pluginSettingsText(url, key), host, true), el('p', PLUGIN_NOTE, 'small muted'))
-    box.append(el('p', 'Cursor or Claude Desktop', 'set-label'), copyBlock('Copy MCP JSON', mcpJson(url, key), host, true))
+    for (const snippet of agentSnippets(url, key)) {
+      box.append(el('p', snippet.label, 'set-label'), copyBlock(snippet.button, snippet.text, host, true))
+      if (snippet.note !== undefined) box.append(el('p', snippet.note, 'small muted'))
+    }
     box.append(
       button('Done', '', () => {
         state.created = null
