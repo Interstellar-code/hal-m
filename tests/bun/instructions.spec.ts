@@ -31,7 +31,10 @@ describe('serverInstructions', () => {
     const text = serverInstructions(['memory_remember', 'memory_recall'])
     expect(text).not.toContain('memory_update')
     expect(text).not.toContain('memory_forget')
-    expect(text).toContain('replaces')
+    expect(text).toContain('do not save another')
+    // `replaces` is a plugin-only argument: outside agents do not have it.
+    expect(text).not.toContain('replaces')
+    expect(serverInstructions(['memory_remember', 'memory_recall', 'memory_update'])).not.toContain('replaces')
   })
 
   test('recall only: just the recall rule; nothing to recall or save: no instructions', () => {

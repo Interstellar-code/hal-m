@@ -27,7 +27,7 @@ export function serverInstructions(allowed: readonly string[], maxTags = 5): str
       lines.push(
         on('memory_update')
           ? '- Never save a near-duplicate: memory_recall first, and if a close memory exists, change it with memory_update (by id and owner) instead of saving another.'
-          : '- Never save a near-duplicate: memory_recall first, and if a close memory exists, save the new fact with replaces: the old id, which retires the old one.',
+          : '- Never save a near-duplicate: memory_recall first, and if a close memory exists, do not save another.',
       )
     }
   } else if (on('memory_recall')) {
