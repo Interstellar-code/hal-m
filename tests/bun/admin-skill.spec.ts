@@ -2,6 +2,8 @@
 // the frontmatter keeps to the Agent Skills fields, and every script and command it names exists.
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { COMMANDS } from '../../hooks/names'
 import { ROOT } from './helpers'
@@ -43,5 +45,30 @@ describe('hal-m-admin skill', () => {
 
   test('carries no key or password', () => {
     expect(SKILL + REFERENCE).not.toMatch(/(sk-[A-Za-z0-9]{10,}|Bearer [A-Za-z0-9]{12,})/)
+  })
+})
+
+describe('hal-m-admin skill scripts', () => {
+  const run = (script: string, ...args: string[]) => Bun.spawnSync(['bun', join(DIR, 'scripts', script), ...args])
+  test('both need an absolute --root', () => {
+    for (const script of ['tags.ts', 'embed.ts']) {
+      const ran = run(script)
+      expect(ran.exitCode).toBe(1)
+      expect(ran.stderr.toString()).toContain('--root')
+    }
+  })
+  test('embed and tags apply say to run /hal-m-setup when there is no engine', () => {
+    const root = mkdtempSync(join(tmpdir(), 'hal-m-skill-'))
+    try {
+      expect(run('embed.ts', '--root', root, 'apply', '--confirm').stderr.toString()).toContain('/hal-m-setup')
+      expect(run('tags.ts', '--root', root, 'apply', '--confirm').stderr.toString()).toContain('/hal-m-setup')
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+  test('tags apply refuses without --confirm', () => {
+    const ran = run('tags.ts', '--root', '/tmp/none', 'apply')
+    expect(ran.exitCode).toBe(1)
+    expect(ran.stderr.toString()).toContain('--confirm')
   })
 })

@@ -15,7 +15,7 @@ Upkeep of HAL-M's own store, settings and tags. It sits next to the six MCP tool
 ## Rules (always)
 
 1. Look before you change. Every operation below has a read-only form: run it first and show the user the result.
-2. These need the user's explicit yes in this conversation, naming what will change: `expire --apply`, `settings.ts reset-all`, `/hal-m-embed rebuild`, any `vocab.ts --force`, anything that deletes. A yes to one does not cover another.
+2. These need the user's explicit yes in this conversation, naming what will change: `expire --apply`, `settings.ts reset-all`, `tags.ts apply`, `embed.ts apply` or `rebuild`, `/hal-m-embed rebuild`, any `vocab.ts --force`, anything that deletes. A yes to one does not cover another.
 3. Take a backup before any bulk change (`memories.ts backup`). Say where it landed.
 4. Never call `memory_forget` unless the user asked to delete that specific memory. For "clean up", retire or expire (reversible); never delete.
 5. Never print, ask for or store a server key or dashboard password. Never edit `config.json` by hand: use `settings.ts`, which checks the value and keeps `config.json.bak`.
@@ -29,7 +29,7 @@ Upkeep of HAL-M's own store, settings and tags. It sits next to the six MCP tool
 3. Mode. If the plugin option `serverUrl` is set, memory lives on a server: go to "Server mode". Otherwise this PC holds the store.
 4. Then `memory_stats` for a quick picture of what is stored.
 
-In the commands below, `$BIN` means the scripts folder from step 1.
+In the commands below, `$BIN` means the plugin's `bin/` folder from step 1, and `$SKILL` means the folder holding this file (`skills/hal-m-admin`).
 
 ## Local operations
 
@@ -56,16 +56,21 @@ In the commands below, `$BIN` means the scripts folder from step 1.
 - Plugin options (`scope`, `embeddings`, `guardMode`, `extractionModel`, `expireUnusedDays`, `serverUrl`, ...) are stored by Claude Code, not in `config.json`. Tell the user to change them in `/plugin` (hal-m, configure) or `/config`; they apply after a reload. `memoryDir` and `scope` change which memories are seen, and nothing is moved: warn before suggesting either.
 
 ### Tags
-- `bun $BIN/vocab.ts --root <root> list`; `candidates`, `admit <tag>`, `alias <from> <to>`. `init` creates the vocabulary from existing tags once; it refuses to overwrite without `--force` (rule 2).
-- Tagging existing memories is a slash command, `/hal-m-tags` (dry run), `apply`, `retag`. Slash commands are typed by the user; you cannot run them. Tell them exactly what to type and what to expect.
+- Vocabulary: `bun $BIN/vocab.ts --root <root> list`; `candidates`, `admit <tag>`, `alias <from> <to>`. `init` creates it from existing tags once; it refuses to overwrite without `--force` (rule 2).
+- Tagging existing memories, which you can do yourself with `$SKILL/scripts/tags.ts`:
+  1. `bun $SKILL/scripts/tags.ts --root <root> list` (add `--all` for a retag): untagged memories as JSON, with `id`, `owner`, `sha256`, `content`.
+  2. You propose 1 to 5 kebab-case tags per memory, preferring tags already in `vocab.ts list`. Show the user a short sample of the proposals.
+  3. `bun $SKILL/scripts/tags.ts --root <root> save` with `{"mode":"tags","proposals":[{"id","owner","sha256","tags":[...]}]}` on stdin (copy id, owner, sha256 from `list`; a retag also sets `"mode":"retag"`, `prior` = `tagsSha256` and may add `kind`). Never put memory text in a proposal. This writes nothing to the store.
+  4. After the user says yes: `... tags.ts --root <root> apply --confirm`. It backs up first, skips any memory that changed since `list`, writes only tags, and counts new tags toward the vocabulary.
+- Or the user types `/hal-m-tags` (a model proposes the tags), then `apply`.
 
 ### Embeddings
 - The model is fixed (BAAI/bge-small-en-v1.5, local, 384 dimensions) so memory text can never go to an embedding service. No setting changes it. If the user wants a different model, say that is not supported today and is a code change, not a setting.
-- `embeddings` (auto, on, off) is a plugin option. `/hal-m-setup` downloads the model once.
-- Memories saved before embeddings were on have no vector: the user runs `/hal-m-embed` (dry run, counts them), then `/hal-m-embed apply`. `/hal-m-embed rebuild` wipes and redoes every vector: rule 2, and say it takes a while. Both back the store up first.
+- `embeddings` (auto, on, off) is a plugin option; do not run the script below when it is `off`. `/hal-m-setup` (typed by the user) downloads the model once; the script stops with that instruction if it is missing.
+- Memories saved before embeddings were on have no vector. `bun $SKILL/scripts/embed.ts --root <root>` is a dry run: it counts them. After the user agrees, `... embed.ts --root <root> apply --confirm` fills them (backs up first; it can take minutes, and continues where it stopped). `rebuild --confirm` wipes and redoes every vector: rule 2, and say it takes a while. Both refuse to run without `--confirm`.
 
 ### Knowledge and import
-`/hal-m-knowledge`, `/hal-m-import`: user-typed slash commands with a dry run first. See `references/operations.md`.
+`/hal-m-knowledge` and `/hal-m-import` are slash commands only the user can type (a dry run first, `apply` to write); there is no script for them. Tell the user what to type. See `references/operations.md`.
 
 ### Update and repair
 - In Claude Code: `claude plugin update hal-m@hal-m`, then restart. If the engine is out of date, the user runs `/hal-m-setup`.
@@ -76,7 +81,7 @@ In the commands below, `$BIN` means the scripts folder from step 1.
 When `serverUrl` is set, the store is on the server. From a PC a device key reaches only `/mcp` (the six tools) and a few plugin routes, and that is all you have. The server's other controls (Settings, Review, Health, backups, device keys) need the dashboard password, which you must never ask for.
 
 - You can: `memory_stats`, `memory_recall`, `memory_get`, `memory_update`, `memory_remember` against the server as the user's device.
-- Everything else (settings, expiry, tags, embeddings, backups, update): tell the user to open the server's dashboard (its Settings, Review, Health tabs), or to run the same `bun` scripts on the server host, for example `docker compose exec hal-m bun /app/bin/vocab.ts --root /data list`. `/hal-m-tags`, `-import`, `-knowledge` and `-embed` answer that they run on the server.
+- Everything else (settings, expiry, tags, embeddings, backups, update): tell the user to open the server's dashboard (its Settings, Review, Health tabs), or to run the same `bun` scripts on the server host, for example `docker compose exec hal-m bun /app/bin/vocab.ts --root /data list`. `/hal-m-tags`, `-import`, `-knowledge` and `-embed` answer that they run on the server, and the skill's scripts do not work against a server.
 - Do not SSH, `docker exec`, redeploy or edit the server's volume yourself unless the user explicitly asks for that action on that server.
 
 More detail and the full settings table: `references/operations.md`.

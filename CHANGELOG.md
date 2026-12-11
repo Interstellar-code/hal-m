@@ -4,7 +4,7 @@ Newest first. Each release is tagged `vX.Y.Z` on GitHub; the README, the pages i
 
 ## Unreleased
 
-1. New `hal-m-admin` skill (`skills/hal-m-admin/`), installed with the plugin. It teaches an agent the existing upkeep scripts and slash commands, with a read-first, confirm-before-changing rule set. It adds no MCP tool, no hook and no behaviour change; `tests/bun/admin-skill.spec.ts` checks its frontmatter and that every script and command it names exists.
+1. New `hal-m-admin` skill (`skills/hal-m-admin/`), installed with the plugin. It teaches an agent the existing upkeep scripts and slash commands, with a read-first, confirm-before-changing rule set. It carries two scripts, `scripts/embed.ts` (the `/hal-m-embed` work) and `scripts/tags.ts` (list, save and apply tags the agent proposes, with the same checks and backup as `/hal-m-tags apply`), so an agent can run those two itself; each refuses to write without `--confirm`. It adds no MCP tool, no hook and no change to the slash commands; `tests/bun/admin-skill.spec.ts` checks its frontmatter and that every script and command it names exists.
 
 ## 0.39.1 (the server deploy keeps the container whole)
 

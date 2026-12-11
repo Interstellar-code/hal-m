@@ -15,8 +15,10 @@ Read only when SKILL.md points here. Source of truth: `docs/settings.md`, `docs/
 | `bin/eval.ts capture/gold-draft/run/compare/report` | measure recall quality; replays against a snapshot copy, never the live store | writes under `<root>/eval/` |
 | `bin/owner.ts <path>` | prints the owner id for a folder | no |
 | `bin/update.ts` | update without Claude Code | yes, engine and plugin copy; store untouched |
+| `skills/hal-m-admin/scripts/tags.ts list/save/apply` | tag backfill with tags the agent proposes; `apply` needs `--confirm`, backs up first | `save`: `<root>/tags-proposed.json`; `apply`: the store |
+| `skills/hal-m-admin/scripts/embed.ts [status\|apply\|rebuild]` | the `/hal-m-embed` work; `apply` and `rebuild` need `--confirm`, back up first | store vectors |
 
-## Slash commands (user types them; an agent cannot run them)
+## Slash commands (user types them; an agent cannot run them, though `tags.ts` and `embed.ts` above do the tags and embed work)
 
 | Command | Dry run | Writes |
 |---|---|---|

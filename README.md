@@ -55,7 +55,7 @@ Every command that changes the store in bulk starts with a dry run and backs the
 
 ### Admin skill
 
-The plugin also ships a `hal-m-admin` skill (`skills/hal-m-admin/SKILL.md`, plain Agent Skills format). It lets a coding agent do HAL-M upkeep on this PC's store: health checks, backups, previewing the unused-memory expiry, settings, the tag vocabulary, and telling you which slash command to type for embeddings, tags and imports. It reads first, asks before anything that changes or removes data, and does not touch a HAL-M server. Other agents can load the same folder.
+The plugin also ships a `hal-m-admin` skill (`skills/hal-m-admin/SKILL.md`, plain Agent Skills format). It lets a coding agent do HAL-M upkeep on this PC's store: health checks, backups, previewing the unused-memory expiry, settings, the tag vocabulary, filling embeddings and tagging memories through two scripts inside the skill (`scripts/embed.ts`, `scripts/tags.ts`, each refusing to write without `--confirm`), and telling you which slash command to type for knowledge extraction and imports. It reads first, asks before anything that changes or removes data, and does not touch a HAL-M server. Other agents can load the same folder.
 
 ## Update
 
