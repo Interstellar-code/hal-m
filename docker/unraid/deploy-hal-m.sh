@@ -61,23 +61,61 @@ docker pull "$IMAGE:$WANT" || die "cannot pull $IMAGE:$WANT (is the package publ
 NEW=$(docker image inspect "$IMAGE:$WANT" --format '{{index .Config.Labels "org.opencontainers.image.version"}}' 2>/dev/null || true)
 [ -n "$NEW" ] || NEW="$WANT"
 OLD=$(current_version)
-say "   release $NEW (running: ${OLD:-unknown})"
+OLD_IMAGE=$(docker inspect "$NAME" --format '{{.Image}}' 2>/dev/null || true)
+say "   release $NEW (running: ${OLD:-unversioned ${OLD_IMAGE:-none}})"
 [ "$NEW" = "$OLD" ] && say "   already running $NEW; recreating anyway"
 
 # ---- keep the running one, and remember what to roll back to ---------------
 
-if [ -n "$OLD" ]; then
-  docker tag "$NAME" "hal-m:rollback-$OLD" 2>/dev/null || true
-  printf '%s\n' "$OLD" > /mnt/cache/appdata/hal-m-deployed-previous
-  say "   kept hal-m:rollback-$OLD as the rollback"
+# The image the running container uses is kept by id, not by release name: an
+# image built before releases carried no release label, and there is still one
+# to go back to. The release name, when there is one, names the backup too.
+
+if [ -n "$OLD_IMAGE" ]; then
+  docker tag "$OLD_IMAGE" hal-m:rollback-running >/dev/null 2>&1 || true
+  if [ -n "$OLD" ]; then
+    docker tag "$OLD_IMAGE" "hal-m:rollback-$OLD" >/dev/null 2>&1 || true
+    printf '%s\n' "$OLD" > /mnt/cache/appdata/hal-m-deployed-previous
+    say "   kept hal-m:rollback-$OLD as the rollback"
+  else
+    say "   kept hal-m:rollback-running (the running image had no release label)"
+  fi
 fi
 
 # ---- recreate with the config the container already has --------------------
-# Read from the running container, so this script never drifts from the template.
+# The container's environment, written out in full. The Unraid hook needs
+# TAILSCALE_* and HOST_* to bring Tailscale up, and the server needs its own
+# keys; reading them back from the running container loses them, because a
+# container this script made only has what the script last gave it.
 
 ENVFILE=$(mktemp)
-docker inspect "$NAME" --format '{{range .Config.Env}}{{println .}}{{end}}' \
-  | grep -v -e '^PATH=' -e '^HOME=' -e '^HOSTNAME=' -e '^BUN_INSTALL_BIN=' > "$ENVFILE"
+{
+  echo "HOST_OS=Unraid"
+  echo "HOST_CONTAINERNAME=$NAME"
+  echo "HOST_HOSTNAME="
+  echo "TZ="
+  echo "PUID=99"
+  echo "PGID=100"
+  echo "ORG_ENTRYPOINT=/bin/sh"
+  echo "ORG_CMD=/app/docker/entrypoint.sh"
+  echo "TAILSCALE_STATE_DIR=/var/lib/tailscale-state"
+  echo "TAILSCALE_HOSTNAME=hal-m"
+  echo "TAILSCALE_SERVE_PORT=8787"
+  echo "TAILSCALE_USERSPACE_NETWORKING=true"
+  echo "TAILSCALE_USE_SSH=false"
+  # The server's own settings: the Unraid template is the source of truth for
+  # the password (the running container may be one this script made, and a
+  # deploy must not depend on the container it is replacing).
+  if [ -f "$TEMPLATE" ]; then
+    pw=$(sed -n 's/.*Target="MNEMOSYNE_UI_PASSWORD"[^>]*>\([^<]*\)<.*/\1/p' "$TEMPLATE" | head -1)
+    [ -n "$pw" ] && echo "MNEMOSYNE_UI_PASSWORD=$pw"
+  fi
+  docker inspect "$NAME" --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null \
+    | grep -E '^(MNEMOSYNE_UI_PASSWORD|HALM_UI_PASSWORD|MNEMOSYNE_BIND|HALM_BIND|MNEMOSYNE_PUBLIC_URL|HALM_PUBLIC_URL|MNEMOSYNE_EXPIRE_UNUSED_DAYS|HALM_EXPIRE_UNUSED_DAYS)='
+} > "$ENVFILE"
+
+grep -q 'MNEMOSYNE_UI_PASSWORD=\|HALM_UI_PASSWORD=' "$ENVFILE" \
+  || die "no dashboard password found in $TEMPLATE; set one in Unraid and try again"
 
 trap 'rm -f "$ENVFILE"' EXIT
 
@@ -116,11 +154,13 @@ done
 case "${st:-}" in
   *"running healthy"*) ;;
   *)
-    say "!! $NEW is not healthy; putting ${OLD:-the previous release} back"
+    say "!! $NEW is not healthy; putting the previous image back"
     docker logs "$NAME" 2>&1 | tail -30 >&2 || true
-    if [ -n "$OLD" ] && docker image inspect "hal-m:rollback-$OLD" >/dev/null 2>&1; then
+    # The image the container had before this deploy, kept by id: there is
+    # always one, whether or not it carried a release label.
+    if [ -n "$OLD_IMAGE" ] && docker image inspect "$OLD_IMAGE" >/dev/null 2>&1; then
       docker rm -f "$NAME" >/dev/null 2>&1 || true
-      docker tag "hal-m:rollback-$OLD" "$IMAGE:rollback-live"
+      docker tag "$OLD_IMAGE" "$IMAGE:rollback-live"
       docker run -d --name "$NAME" --hostname HAL-M --network br0 --ip 192.168.0.60 \
         --entrypoint /opt/unraid/tailscale --env-file "$ENVFILE" \
         -v "$DATA:/data:rw" -v "$TS_STATE:/var/lib/tailscale-state:rw" \
@@ -130,7 +170,9 @@ case "${st:-}" in
         --label net.unraid.docker.tailscale.hostname=hal-m \
         --label net.unraid.docker.tailscale.webui='https://[hostname][magicdns]/' \
         "$IMAGE:rollback-live" >/dev/null
-      say "   rolled back to $OLD"
+      say "   rolled back to ${OLD:-$OLD_IMAGE}"
+    else
+      say "!! no previous image to roll back to; the server is down"
     fi
     exit 1
     ;;
