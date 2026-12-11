@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { join } from "node:path";
 import { BeamMemory } from "../src/core/beam";
+import { currentEmbeddingModel } from "../src/core/embeddings";
 import { tempStore } from "./helpers";
 
 process.env.MNEMOPI_NO_EMBEDDINGS = "1";
@@ -24,8 +25,10 @@ test("the oldest memory, the only close embedding match with no shared keywords,
 	const beam = new BeamMemory({ sessionId: "o1", dbPath: join(store.dir, "vec.db") });
 	try {
 		const insertEmbedding = beam.db.query(
-			"INSERT OR REPLACE INTO memory_embeddings (memory_id, embedding_json, model) VALUES (?, ?, 'test')",
+			"INSERT OR REPLACE INTO memory_embeddings (memory_id, embedding_json, model) VALUES (?, ?, ?)",
 		);
+		// Dense recall scores only vectors stamped with the active model (engine change 51).
+		const model = currentEmbeddingModel();
 		const setTime = beam.db.query("UPDATE working_memory SET timestamp = ? WHERE id = ?");
 		const base = Date.now() - 1000 * 86_400_000;
 		const oldest = beam.remember("the kestrel hovers over the quiet meadow at dusk", {
@@ -33,14 +36,14 @@ test("the oldest memory, the only close embedding match with no shared keywords,
 			scope: "global",
 		});
 		setTime.run(new Date(base).toISOString(), oldest);
-		insertEmbedding.run(oldest, JSON.stringify(axes({ 0: 1 })));
+		insertEmbedding.run(oldest, JSON.stringify(axes({ 0: 1 })), model);
 		for (let i = 0; i < 520; i += 1) {
 			const id = beam.remember(`filler note number ${i} about invoice ledger item ${i * 7}`, {
 				source: "imported",
 				scope: "global",
 			});
 			setTime.run(new Date(base + (i + 1) * 60_000).toISOString(), id);
-			insertEmbedding.run(id, JSON.stringify(axes({ 1: 1 })));
+			insertEmbedding.run(id, JSON.stringify(axes({ 1: 1 })), model);
 		}
 		const results = await beam.recall("zebra xylophone", 10, {
 			queryEmbedding: axes({ 0: 1 }),
