@@ -71,6 +71,41 @@ describe('the Activity feed state', () => {
     expect(feed.lines.length).toBe(1000)
     expect(feed.lines[0].text).toBe('new')
   })
+
+  test('an older page is appended after the lines held, and the feed keeps them', () => {
+    const feed = app.newFeed()
+    app.feedReload(feed, [{ text: 'new 2' }, { text: 'new 1' }], '7:100', '0:50')
+    expect(feed.older).toBe('0:50')
+    // The page holds the lines before the oldest held.
+    expect(app.feedOlder(feed, [{ text: 'old 2' }, { text: 'old 1' }], '0:20')).toBe(true)
+    expect(texts(feed.lines)).toEqual(['new 2', 'new 1', 'old 2', 'old 1'])
+    expect(feed.older).toBe('0:20')
+    expect(feed.paged).toBe(2)
+  })
+
+  test('an empty older page changes nothing but the cursor', () => {
+    const feed = app.newFeed()
+    app.feedReload(feed, [{ text: 'new 1' }], '7:100', '0:50')
+    expect(app.feedOlder(feed, [], '')).toBe(false)
+    expect(texts(feed.lines)).toEqual(['new 1'])
+    // Nothing older: the client stops asking.
+    expect(feed.older).toBe('')
+  })
+
+  test('a line that arrives after paging is kept, and the paged lines are not dropped', () => {
+    const feed = app.newFeed()
+    app.feedReload(feed, Array.from({ length: 1000 }, (_, i) => ({ text: `r${i}` })), '', '0:9000')
+    app.feedOlder(feed, [{ text: 'older' }], '0:8000')
+    expect(feed.lines.length).toBe(1001)
+    app.feedAdd(feed, [{ text: 'newest' }])
+    // The newest line is kept, and the paged line survives the cap.
+    expect(feed.lines[0].text).toBe('newest')
+    expect(feed.lines[feed.lines.length - 1].text).toBe('older')
+    // The cap falls on the newest window: the live line pushes out the oldest
+    // of it, and the paged tail is untouched.
+    expect(feed.lines.length).toBe(1001)
+    expect(feed.lines.some((line: Line) => line.text === 'r999')).toBe(false)
+  })
 })
 
 // ---- ACT.1 / ACT.2: the Activity rows, the filters and the session chip ----

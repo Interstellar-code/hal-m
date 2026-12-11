@@ -487,6 +487,9 @@ a:hover { color: var(--accent-dark); }
 .act-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; }
 .feed-box { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
 .feed { margin: 0; padding: 0; list-style: none; }
+/* The Load older button under the rows: its own strip, so the rows keep their border. */
+.feed-foot { display: flex; justify-content: center; padding: 12px 16px; border-top: 1px solid var(--line); }
+.feed-foot .btn { min-height: 32px; font-size: 13px; }
 /* The header and every row share this one rule, so the columns line up and wrap alike. */
 .feed-head, .event { display: grid; grid-template-columns: 64px 84px 150px 150px minmax(0, 1fr) 120px; align-items: center; gap: 8px 16px; padding: 14px 16px; }
 @media (max-width: 760px) {

@@ -416,6 +416,12 @@ describe('the dashboard views on a real store', () => {
     expect(together.length).toBe(1)
     // The header is uppercase with spaced letters, like the mockup.
     expect(/\.feed-head \{[^}]*text-transform: uppercase;[^}]*letter-spacing: 0\.06em/.test(css)).toBe(true)
+    // The Load older button sits under the rows, inside the feed box.
+    expect(view).toContain('id="act-older"')
+    expect(view.indexOf('id="act-list"')).toBeLessThan(view.indexOf('id="act-older"'))
+    expect(view.indexOf('id="act-older"')).toBeLessThan(view.indexOf('id="act-key"'))
+    // It starts hidden: the feed shows the newest lines until asked for more.
+    expect(/<button id="act-older"[^>]*hidden/.test(view)).toBe(true)
   })
 
   test('VIEW.2.a1: GET /api/activity returns the last N lines, newest first', async () => {
@@ -427,6 +433,47 @@ describe('the dashboard views on a real store', () => {
     expect(lines.map(line => line.text)).toEqual(['line 3', 'line 2', 'line 1'])
     expect(((await (await get('/api/activity')).json()) as { lines: unknown[] }).lines.length).toBe(logLines().length)
     for (const bad of ['limit=0', 'limit=1001', 'limit=x']) expect((await get(`/api/activity?${bad}`)).status).toBe(400)
+  })
+
+  test('VIEW.2.a1b: GET /api/activity pages back with the older cursor, so writes past the newest N stay reachable', async () => {
+    // The server reads the log it was started with; 12 lines, a page of 5.
+    const { readActivity } = await import('../../ui/server')
+    const many = join(temp.dir, 'root', 'many.jsonl')
+    appendActivity(many, Array.from({ length: 12 }, (_, i) => ({ t: new Date().toISOString(), action: 'recall', origin: 'hook', owner: 'global', text: `page ${i}`, ids: [], count: 0, ok: true })))
+    const first = readActivity(many, 5)
+    expect(first.lines.map(line => line.text)).toEqual(['page 11', 'page 10', 'page 9', 'page 8', 'page 7'])
+    // The cursor names the page before, so the next read is the lines before it.
+    expect(first.older).not.toBe('')
+    const second = readActivity(many, 5, { file: 0, at: Number(first.older.split(':')[1]) })
+    expect(second.lines.map(line => line.text)).toEqual(['page 6', 'page 5', 'page 4', 'page 3', 'page 2'])
+    expect(second.older).not.toBe('')
+    const third = readActivity(many, 5, { file: 0, at: Number(second.older.split(':')[1]) })
+    expect(third.lines.map(line => line.text)).toEqual(['page 1', 'page 0'])
+    // Nothing older than the start of the log.
+    expect(third.older).toBe('')
+    const fourth = readActivity(many, 5, { file: 0, at: 0 })
+    expect(fourth.lines).toEqual([])
+    expect(fourth.older).toBe('')
+  })
+
+  test('VIEW.2.a1c: the older cursor pages across the rotated backup, not just the current file', async () => {
+    // The current file holds 3 lines; the backup holds 3 older ones.
+    const { readActivity } = await import('../../ui/server')
+    const rotated = join(temp.dir, 'root', 'rotated.jsonl')
+    writeFileSync(`${rotated}.1`, [1, 2, 3].map(n => `${JSON.stringify({ t: '2026-12-01T00:00:00.000Z', action: 'recall', origin: 'hook', owner: 'global', text: `old ${n}`, ids: [], count: 0, ok: true })}\n`).join(''))
+    appendActivity(rotated, [1, 2, 3].map(n => ({ t: new Date().toISOString(), action: 'recall', origin: 'hook', owner: 'global', text: `new ${n}`, ids: [], count: 0, ok: true })))
+    const newest = readActivity(rotated, 3)
+    expect(newest.lines.map(line => line.text)).toEqual(['new 3', 'new 2', 'new 1'])
+    const older = readActivity(rotated, 3, { file: 0, at: Number(newest.older.split(':')[1]) })
+    expect(older.lines.map(line => line.text)).toEqual(['old 3', 'old 2', 'old 1'])
+    // The page reached the start of the log, so nothing is older.
+    expect(older.older).toBe('')
+  })
+
+  test('VIEW.2.a1d: the route refuses an older cursor that is not one', async () => {
+    expect((await get('/api/activity?limit=5&older=nonsense')).status).toBe(400)
+    expect((await get('/api/activity?limit=5&older=2:10')).status).toBe(400)
+    expect((await get('/api/activity?limit=5&older=')).status).toBe(200)
   })
 
   test('VIEW.2.a2: the stream needs the token and sends each appended line as one NDJSON line', async () => {
@@ -480,7 +527,7 @@ describe('the dashboard views on a real store', () => {
       const headers = { Authorization: `Bearer ${started.token}` }
       const response = await fetch(`${url}/api/activity`, { headers })
       expect(response.status).toBe(200)
-      expect(await response.json()).toEqual({ off: false, lines: [], cursor: '' })
+      expect(await response.json()).toEqual({ off: false, lines: [], cursor: '', older: '' })
       const stream = await fetch(`${url}/api/activity/stream`, { headers, signal: controller.signal })
       expect(stream.status).toBe(200)
       const reader = readLines(stream)
@@ -499,7 +546,7 @@ describe('the dashboard views on a real store', () => {
     try {
       const url = `http://127.0.0.1:${started.port}`
       const headers = { Authorization: `Bearer ${started.token}` }
-      expect(await (await fetch(`${url}/api/activity`, { headers })).json()).toEqual({ off: true, lines: [], cursor: '' })
+      expect(await (await fetch(`${url}/api/activity`, { headers })).json()).toEqual({ off: true, lines: [], cursor: '', older: '' })
       expect((await fetch(`${url}/api/activity/stream`, { headers })).status).toBe(404)
     } finally {
       started.stop()

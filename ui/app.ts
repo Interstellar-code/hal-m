@@ -2992,10 +2992,23 @@ function wireMemories() {
  * neither redraws the view; Resume puts them in. `cursor` is where the last
  * read of /api/activity stopped: the stream starts there, so no line falls
  * between the read and the live tail.
+ *
+ * `older` is the cursor of the page before the oldest line held ('' when the
+ * log has nothing older), `paged` how many lines paging added, and `shown` how
+ * many matching rows the view renders.
  */
-export type Feed = { lines: ActivityLine[]; queued: ActivityLine[]; snapshot: ActivityLine[] | null; paused: boolean; cursor: string }
+export type Feed = {
+  lines: ActivityLine[]
+  queued: ActivityLine[]
+  snapshot: ActivityLine[] | null
+  paused: boolean
+  cursor: string
+  older: string
+  paged: number
+  shown: number
+}
 
-export const newFeed = (): Feed => ({ lines: [], queued: [], snapshot: null, paused: false, cursor: '' })
+export const newFeed = (): Feed => ({ lines: [], queued: [], snapshot: null, paused: false, cursor: '', older: '', paged: 0, shown: FEED_SHOW })
 
 /** Streamed lines, oldest first as the log has them; true when the view must redraw. */
 export function feedAdd(feed: Feed, batch: readonly ActivityLine[]): boolean {
@@ -3005,13 +3018,21 @@ export function feedAdd(feed: Feed, batch: readonly ActivityLine[]): boolean {
     feed.queued = [...newest, ...feed.queued].slice(0, FEED_KEEP)
     return false
   }
-  feed.lines = [...newest, ...feed.lines].slice(0, FEED_KEEP)
+  feed.lines = [...newest, ...feed.lines]
+  // The paged lines are the tail: they are older than every line the live
+  // stream brings, so they stay. The cap falls on the newest window instead,
+  // which is the part a live line may push out.
+  const tail = feed.lines.splice(feed.lines.length - feed.paged)
+  if (feed.lines.length > FEED_KEEP) feed.lines = feed.lines.slice(0, FEED_KEEP)
+  feed.lines = [...feed.lines, ...tail]
   return true
 }
 
-/** A fresh read of /api/activity (newest first) and its cursor; true when the view must redraw. */
-export function feedReload(feed: Feed, lines: readonly ActivityLine[], cursor: string): boolean {
+/** A fresh read of /api/activity (newest first), its cursor and its older cursor; true when the view must redraw. */
+export function feedReload(feed: Feed, lines: readonly ActivityLine[], cursor: string, older = ''): boolean {
   feed.cursor = cursor
+  feed.older = older
+  feed.paged = 0
   feed.queued = []
   if (feed.paused) {
     feed.snapshot = lines.slice(0, FEED_KEEP)
@@ -3022,12 +3043,25 @@ export function feedReload(feed: Feed, lines: readonly ActivityLine[], cursor: s
   return true
 }
 
+/**
+ * Appends a page read with the `older` cursor (newest first in the reply, so
+ * older than every line held) and its next older cursor; true when the view
+ * must redraw. An empty page leaves the feed as it is.
+ */
+export function feedOlder(feed: Feed, lines: readonly ActivityLine[], older: string): boolean {
+  feed.older = older
+  if (lines.length === 0) return false
+  feed.lines = [...feed.lines, ...lines]
+  feed.paged += lines.length
+  return true
+}
+
 /** Pause or resume; true when the view must redraw. */
 export function feedPause(feed: Feed, paused: boolean): boolean {
   feed.paused = paused
   if (paused) return false
   const changed = feed.snapshot !== null || feed.queued.length > 0
-  feed.lines = [...feed.queued, ...(feed.snapshot ?? feed.lines)].slice(0, FEED_KEEP)
+  feed.lines = [...feed.queued, ...(feed.snapshot ?? feed.lines)]
   feed.queued = []
   feed.snapshot = null
   return changed
@@ -3533,7 +3567,7 @@ export function drawFeed() {
   drawApps()
   drawFeedProjects()
   drawActionCounts()
-  const list = feed.lines.filter(line => showLine(line, feedView.filter)).slice(0, FEED_SHOW)
+  const list = feed.lines.filter(line => showLine(line, feedView.filter)).slice(0, feed.shown)
   const none = feed.lines.length > 0 ? 'No activity matches these filters.' : 'No activity yet.'
   const ctx = (line: ActivityLine): ActivityCtx => {
     const key = lineKey(line)
@@ -3568,6 +3602,7 @@ export function drawFeed() {
     for (const entry of entries) rows.push(...(entry.kind === 'line' ? [lineItem(entry.line)] : burstItems(entry, ctx)))
   })
   byId('act-list').replaceChildren(...rows)
+  drawOlder()
   void wantPreviews(list)
 }
 
@@ -3622,10 +3657,43 @@ function setLive(text: string) {
 
 async function loadActivity() {
   const response = await api(`/api/activity?limit=${FEED_KEEP}`)
-  const body = await readJson<{ off?: boolean; lines?: ActivityLine[]; cursor?: string }>(response)
+  const body = await readJson<{ off?: boolean; lines?: ActivityLine[]; cursor?: string; older?: string }>(response)
   if (!response.ok) throw new Error(`the server answered ${response.status}`)
-  if (feedReload(feed, body.lines ?? [], typeof body.cursor === 'string' ? body.cursor : '')) drawFeed()
+  if (feedReload(feed, body.lines ?? [], typeof body.cursor === 'string' ? body.cursor : '', typeof body.older === 'string' ? body.older : '')) drawFeed()
   return body.off === true
+}
+
+/**
+ * Reads the page before the oldest line held and appends it, so the import
+ * writes and anything older stay reachable past the newest 1,000 lines.
+ * Raises how many rows render by what the page added, so the new lines show.
+ */
+async function loadOlder() {
+  if (feed.older === '') return
+  const button = maybe<HTMLButtonElement>('act-older')
+  button?.setAttribute('disabled', 'disabled')
+  try {
+    const response = await api(`/api/activity?limit=${FEED_KEEP}&older=${encodeURIComponent(feed.older)}`)
+    const body = await readJson<{ lines?: ActivityLine[]; older?: string; error?: string }>(response)
+    if (!response.ok) throw new Error(body.error ?? `the server answered ${response.status}`)
+    const added = body.lines?.length ?? 0
+    if (feedOlder(feed, body.lines ?? [], typeof body.older === 'string' ? body.older : '')) {
+      feed.shown += added
+      drawFeed()
+    }
+    drawOlder()
+  } catch (err) {
+    if (!(err instanceof Expired)) setStatus(`Could not load older activity: ${failure(err)}`, 'error')
+  } finally {
+    button?.removeAttribute('disabled')
+  }
+}
+
+/** Shows the Load older button while the log holds a page before the oldest line held. */
+function drawOlder() {
+  const button = maybe<HTMLButtonElement>('act-older')
+  if (!button) return
+  button.hidden = feed.older === ''
 }
 
 // ---- The one activity stream, shared by the Activity tab and the Map tab ----
@@ -3825,6 +3893,8 @@ export function wireActivity() {
     row?.scrollIntoView?.({ block: 'center' })
     row?.focus?.()
   })
+  // The page before the oldest line held: older writes stay reachable.
+  maybe('act-older')?.addEventListener('click', () => void loadOlder())
 }
 
 // ---- Search: one at a time ----

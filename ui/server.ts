@@ -2114,15 +2114,49 @@ function readText(path: string): string {
  * after it, so nothing falls between a catch-up read and the live tail.
  * Empty when the file does not exist yet (the stream then reads it from its start).
  */
-export type ActivityRead = { lines: Record<string, unknown>[]; cursor: string }
+export type ActivityRead = { lines: Record<string, unknown>[]; cursor: string; older: string }
 
-// The current file's whole lines and the cursor past them, from one open file.
-function readCurrent(path: string): { text: string; cursor: string } {
+// The older cursor: which file a page ends in (0 current, 1 the backup) and
+// where its last line ends in that file's text. It is separate from the
+// stream's `cursor` (an inode and a byte offset), which resumes a live read.
+export type ActivityOlder = { file: 0 | 1; at: number }
+
+/** The older cursor as a string. */
+function formatOlder(older: ActivityOlder): string {
+  return `${older.file}:${older.at}`
+}
+
+
+/** An older cursor from a reply, or undefined when it is not one. */
+export function parseOlder(text: string | null | undefined): ActivityOlder | undefined {
+  const match = /^([01]):(\d{1,15})$/.exec(text ?? '')
+  if (!match) return undefined
+  const at = Number(match[2])
+  return Number.isSafeInteger(at) ? { file: match[1] === '1' ? 1 : 0, at } : undefined
+}
+
+// The whole lines of one log file, each with where it ends in that text.
+// A line still being written (no newline yet) is left out.
+function fileLines(text: string): { line: Record<string, unknown>; end: number }[] {
+  const out: { line: Record<string, unknown>; end: number }[] = []
+  let at = 0
+  while (at < text.length) {
+    const newline = text.indexOf('\n', at)
+    if (newline === -1) break
+    const value = parseMetadata(text.slice(at, newline))
+    if (value !== null) out.push({ line: value, end: newline + 1 })
+    at = newline + 1
+  }
+  return out
+}
+
+// The current file's whole lines with their offsets, and the stream cursor past them.
+function readCurrent(path: string): { entries: { line: Record<string, unknown>; end: number }[]; cursor: string } {
   let fd: number
   try {
     fd = openSync(path, 'r')
   } catch {
-    return { text: '', cursor: '' }
+    return { entries: [], cursor: '' }
   }
   try {
     const { ino, size } = fstatSync(fd)
@@ -2134,20 +2168,54 @@ function readCurrent(path: string): { text: string; cursor: string } {
       read += n
     }
     const end = buffer.subarray(0, read).lastIndexOf(0x0a) + 1
-    return { text: buffer.subarray(0, end).toString('utf8'), cursor: `${ino}:${end}` }
+    const text = buffer.subarray(0, end).toString('utf8')
+    return { entries: fileLines(text), cursor: `${ino}:${end}` }
   } finally {
     closeSync(fd)
   }
 }
 
-/** The last `limit` lines of the log (the backup first when the log holds fewer), newest first, and the cursor. A missing file is no lines. */
-export function readActivity(path: string, limit = ACTIVITY_DEFAULT): ActivityRead {
-  if (!path) return { lines: [], cursor: '' }
-  const current = readCurrent(path)
-  let lines = objectLines(current.text)
-  if (lines.length < limit) lines = [...objectLines(readText(`${path}.1`)), ...lines]
-  return { lines: lines.slice(-limit).reverse(), cursor: current.cursor }
+// The backup file's whole lines with their offsets. It is the file before the
+// current one, so its lines are older than the current file's.
+function readBackup(path: string): { line: Record<string, unknown>; end: number }[] {
+  return fileLines(readText(`${path}.1`))
 }
+
+/**
+ * The last `limit` lines of the log (the backup first while the log holds
+ * fewer), newest first, and the cursor. A missing file is no lines.
+ *
+ * `older` pages back: it is the cursor of the page before the one returned, so
+ * the client can ask for the lines before it. The reply's `older` is '' when
+ * the log holds nothing older.
+ */
+export function readActivity(path: string, limit = ACTIVITY_DEFAULT, older?: ActivityOlder): ActivityRead {
+  if (!path) return { lines: [], cursor: '', older: '' }
+  const current = readCurrent(path)
+  const backup = readBackup(path)
+  // Oldest first across both files, each line with the file it is in.
+  const all: { line: Record<string, unknown>; file: 0 | 1; end: number }[] = [
+    ...backup.map(entry => ({ ...entry, file: 1 as const })),
+    ...current.entries.map(entry => ({ ...entry, file: 0 as const })),
+  ]
+  let start = all.length
+  if (older !== undefined) {
+    // The page before the cursor: everything older than the line it marks.
+    const at = all.findIndex(entry => entry.file === older.file && entry.end === older.at)
+    // A cursor the log no longer holds (it rotated or was trimmed): the whole
+    // backup is the oldest the log has.
+    start = at === -1 ? backup.length : at
+  }
+  const pageStart = Math.max(0, start - limit)
+  const page = all.slice(pageStart, start)
+  // The next page starts at this page's oldest line, so it holds what is older
+  // still. A page that already reaches the start of the log has nothing older:
+  // its cursor is empty, and the client stops asking.
+  const first = page[0]
+  const nextOlder = pageStart === 0 || first === undefined ? '' : formatOlder({ file: first.file, at: first.end })
+  return { lines: page.map(entry => entry.line).reverse(), cursor: current.cursor, older: nextOlder }
+}
+
 
 /** A cursor from readActivity, or undefined when it is not one. */
 export function parseCursor(text: string | null): { ino: number; offset: number } | undefined {
@@ -3121,7 +3189,10 @@ export async function startServer(config: Config, options: ServerOptions = {}): 
         const asked = url.searchParams.get('limit')
         const limit = asked === null ? ACTIVITY_DEFAULT : Number(asked)
         if (!Number.isInteger(limit) || limit < 1 || limit > ACTIVITY_MAX) return { status: 400, body: { error: `limit must be 1 to ${ACTIVITY_MAX}` } }
-        return { status: 200, body: { off: !config.activityLog, ...readActivity(config.activityLog, limit) } }
+        const askedOlder = url.searchParams.get('older')
+        if (askedOlder !== null && askedOlder !== '' && parseOlder(askedOlder) === undefined) return { status: 400, body: { error: 'older must be a file:offset from /api/activity' } }
+        const older = askedOlder === null || askedOlder === '' ? undefined : parseOlder(askedOlder)
+        return { status: 200, body: { off: !config.activityLog, ...readActivity(config.activityLog, limit, older) } }
       })
     }
     if (path === '/api/activity/stream') {
