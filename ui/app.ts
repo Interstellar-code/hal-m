@@ -3015,7 +3015,7 @@ export function feedAdd(feed: Feed, batch: readonly ActivityLine[]): boolean {
   if (batch.length === 0) return false
   const newest = [...batch].reverse()
   if (feed.paused) {
-    feed.queued = [...newest, ...feed.queued].slice(0, FEED_KEEP)
+    feed.queued = [...newest, ...feed.queued].slice(0, FEED_KEEP + feed.paged)
     return false
   }
   feed.lines = [...newest, ...feed.lines]
@@ -3061,7 +3061,7 @@ export function feedPause(feed: Feed, paused: boolean): boolean {
   feed.paused = paused
   if (paused) return false
   const changed = feed.snapshot !== null || feed.queued.length > 0
-  feed.lines = [...feed.queued, ...(feed.snapshot ?? feed.lines)]
+  feed.lines = [...feed.queued, ...(feed.snapshot ?? feed.lines)].slice(0, FEED_KEEP + feed.paged)
   feed.queued = []
   feed.snapshot = null
   return changed
@@ -3583,6 +3583,7 @@ export function drawFeed() {
   }
   if (list.length === 0) {
     byId('act-list').replaceChildren(el('li', none, 'event empty muted'))
+    drawOlder()
     return
   }
   // Day by day, newest first: the newest day open, older ones folded unless opened.
@@ -3676,9 +3677,12 @@ async function loadOlder() {
     const response = await api(`/api/activity?limit=${FEED_KEEP}&older=${encodeURIComponent(feed.older)}`)
     const body = await readJson<{ lines?: ActivityLine[]; older?: string; error?: string }>(response)
     if (!response.ok) throw new Error(body.error ?? `the server answered ${response.status}`)
-    const added = body.lines?.length ?? 0
-    if (feedOlder(feed, body.lines ?? [], typeof body.older === 'string' ? body.older : '')) {
-      feed.shown += added
+    const added = body.lines ?? []
+    if (feedOlder(feed, added, typeof body.older === 'string' ? body.older : '')) {
+      feed.shown += added.length
+      // Open the days the page brought, so the rows it holds show at once
+      // instead of behind a folded day heading.
+      for (const line of added) feedView.days.set(day(line.t), true)
       drawFeed()
     }
     drawOlder()

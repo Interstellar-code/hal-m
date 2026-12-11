@@ -201,6 +201,7 @@ describe('ACT: the Activity list on real-shaped lines', () => {
   beforeEach(() => {
     els.clear()
     for (const id of ['tile-recall', 'tile-remember', 'tile-update', 'tile-failed', 'act-list', 'act-app', 'act-session', 'act-filters', 'pause', 'live', 'live-text']) els.set(id, new FakeNode('x'))
+    els.set('act-older', new FakeNode('x'))
     els.get('act-session')!.hidden = true
     els.get('act-filters')!.chips = ['all', 'recall', 'remember', 'update', 'forget', 'external'].map(name => {
       const chip = new FakeNode('button')
@@ -455,6 +456,31 @@ describe('ACT: the Activity list on real-shaped lines', () => {
     expect(shownTimes().sort()).toEqual(timesOf('codexRecall', 'cursorUpdate', 'zedRecall'))
     pickApp('Cursor')
     expect(shownTimes()).toEqual(timesOf('cursorUpdate'))
+  })
+
+  test('paged rows render, and the day they belong to is open', () => {
+    app.drawFeed()
+    const before = rows().length
+    expect(before).toBe(ALL.length)
+    // A page from an older day, appended the way loadOlder appends it.
+    const older = { ...base, t: iso(0), action: 'remember', origin: 'tool', client: 'claude-code', session: SESSION_A }
+    app.feedOlder(app.feed, [older], '0:10')
+    app.feed.shown += 1
+    app.feedView.days.set(app.day(older.t), true)
+    app.drawFeed()
+    // The paged row shows: it is past the newest window, so only the raised
+    // shown count lets it through.
+    expect(rows().length).toBe(before + 1)
+  })
+
+  test('the Load older button shows only while the log holds a page before the oldest line', () => {
+    const button = els.get('act-older')!
+    app.feed.older = ''
+    app.drawFeed()
+    expect(button.hidden).toBe(true)
+    app.feed.older = '0:50'
+    app.drawFeed()
+    expect(button.hidden).toBe(false)
   })
 
   test('showLine: every combination of action, app and session, with lines that lack client and session', () => {
