@@ -6,8 +6,8 @@ HAL-M is one memory for every coding agent. Pick your agent below. Each page say
 |---|---|---|
 | Claude Code | The plugin: tools, automatic recall on the first prompt and after compaction, rules, commands | [claude-code.md](claude-code.md) |
 | Claude Desktop | Tools through a custom connector | [claude-desktop.md](claude-desktop.md) |
-| OMP (oh-my-pi) | Tools through MCP | [omp.md](omp.md) |
-| Codex CLI | Tools through MCP | [codex.md](codex.md) |
+| OMP (oh-my-pi) | Tools through MCP, automatic recall on the first prompt (hook), OMP's own memory switched off | [omp.md](omp.md) |
+| Codex CLI | Tools through MCP, automatic recall on the first prompt and after a compaction (hooks) | [codex.md](codex.md) |
 | Google Antigravity | Tools through MCP | [antigravity.md](antigravity.md) |
 | OpenCode | Tools through MCP | [opencode.md](opencode.md) |
 
