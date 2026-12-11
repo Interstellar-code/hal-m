@@ -47,15 +47,29 @@ current_version() {
 
 if [ "$ROLLBACK" = 1 ]; then
   prev=$(cat /mnt/cache/appdata/hal-m-deployed-previous 2>/dev/null || true)
-  [ -n "$prev" ] || die "no previous release recorded at /mnt/cache/appdata/hal-m-deployed-previous"
-  WANT="$prev"
-  say "== rolling back to $WANT =="
+  if [ -n "$prev" ]; then
+    WANT="$prev"
+    say "== rolling back to $WANT =="
+  elif docker image inspect hal-m:rollback-running >/dev/null 2>&1; then
+    # The pointer is gone, but the image the container had before the last
+    # deploy is kept: rolling back to it again works as often as needed.
+    WANT="rollback-running"
+    say "== rolling back to the image kept from the last deploy =="
+  else
+    die "no previous release recorded at /mnt/cache/appdata/hal-m-deployed-previous, and no kept image to roll back to"
+  fi
 fi
 
 # ---- pull ------------------------------------------------------------------
 
 say "== pulling $IMAGE:$WANT =="
-docker pull "$IMAGE:$WANT" || die "cannot pull $IMAGE:$WANT (is the package public, and the tag published?)"
+if [ "$WANT" = "rollback-running" ]; then
+  # The kept image is already here; there is nothing to pull.
+  docker tag hal-m:rollback-running "$IMAGE:rollback-live"
+  WANT="rollback-live"
+else
+  docker pull "$IMAGE:$WANT" || die "cannot pull $IMAGE:$WANT (is the package public, and the tag published?)"
+fi
 
 # The version the image declares, so the container and the backup are named after the release.
 NEW=$(docker image inspect "$IMAGE:$WANT" --format '{{index .Config.Labels "org.opencontainers.image.version"}}' 2>/dev/null || true)
@@ -202,7 +216,7 @@ esac
 # Unraid's Update button pulls <Repository> and recreates: keep it on the tag
 # this script deployed, so Update never silently reverts the release.
 
-if [ -f "$TEMPLATE" ]; then
+if [ -f "$TEMPLATE" ] && [ "$WANT" != "rollback-live" ]; then
   sed -i "s|<Repository>[^<]*</Repository>|<Repository>$IMAGE:$WANT</Repository>|" "$TEMPLATE"
   say "   template now points at $IMAGE:$WANT"
 fi
