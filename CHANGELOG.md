@@ -4,10 +4,11 @@ Newest first. Each release is tagged `vX.Y.Z` on GitHub; the README, the pages i
 
 ## Unreleased (upstream ports from oh-my-pi mnemopi 19.x)
 
-Engine build 18.12.3-mnemosyne.20. Run `/hal-m-setup` once after updating; outside Claude Code, `bun bin/update.ts` or Update… on the Health tab.
+Engine build 18.12.3-mnemosyne.21. Run `/hal-m-setup` once after updating; outside Claude Code, `bun bin/update.ts` or Update… on the Health tab.
 
 1. **Opening the memory bank no longer takes the write lock.** A current bank is only read on open, so several clients on one shared bank stop waiting on each other ("database is locked"). WAL commits sync as NORMAL (engine change 41).
 2. **A memory keeps at most 8 links of each kind, and a big bank no longer slows each save.** Every new memory used to be linked to every similar one, so the link table grew with the square of the bank and saves, sleeps and recall slowed as it grew (2,000 similar notes: 4.6 million links, 142 ms per save; now 52 thousand links, 7 ms). Memories only link to live notes. Links made before this are trimmed to the strongest 8 of each kind in small slices during saves and sleep, which deletes the extra link rows only, never memories (engine changes 42 and 43).
+3. **Fewer junk facts, and sleep no longer rewrites your notes.** Decimals, prices and IP addresses stop being stored as versions; facts like "Drafting is active" keep the whole word; names in other scripts and words like "tôi" are handled; a plain-line extractor answer keeps up to 20 facts, not 5. Daily consolidation now stores ordinary notes as written (commands and punctuation kept) instead of rewriting them, and its log says `verbatim`, `mixed` or `aaak`. Text cut at a size limit no longer splits an emoji (engine changes 44 to 48).
 
 ## 0.39.0 (the Activity feed pages back; releases publish an image)
 
