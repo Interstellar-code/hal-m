@@ -2,6 +2,13 @@
 
 Newest first. Each release is tagged `vX.Y.Z` on GitHub; the README, the pages in `docs/` and DESIGN.md describe the contracts.
 
+## 0.39.1 (the server deploy keeps the container whole)
+
+1. `docker/unraid/deploy-hal-m.sh` read the container's environment back from the running container. A container the script made carries only what the script last gave it, so the Unraid hook lost `TAILSCALE_*`, `HOST_*` and `ORG_*` and Tailscale came up unregistered, needing approval by hand. The environment is now written out in full, and the server's settings come from the Unraid template by their `Target`, whichever of the `HALM_` or `MNEMOSYNE_` names it carries.
+2. The deploy stops before it removes anything when the dashboard password, the bind address or the Tailscale state directory is missing. Without the state directory the container registers a new node, and without a bind address the server answers on the LAN, which the docs say it must not.
+3. The rollback keeps the image the container had, by id, as `hal-m:rollback-running`, so a deploy that does not come up healthy always has something to put back, whether or not the running image carried a release label. The command also works as often as it is needed: it falls back to that image when there is no pointer, and it no longer points the Unraid template at a local tag it cannot pull.
+4. The rollback pointer no longer names the release that is running, so `--rollback` recovers the earlier release instead of redeploying the same one and reporting success.
+
 ## 0.39.0 (the Activity feed pages back; releases publish an image)
 
 1. The Activity feed read only the newest 1,000 log lines, and the rotated backup was read only while the current file held fewer than that. Once the file passed 1,000 lines the backup was never read, so older writes were unreachable in the dashboard. `GET /api/activity` now returns an `older` cursor with each page, and `?older=<cursor>` reads the page before it, across the current file and the backup. The stream's own `cursor` is unchanged.
