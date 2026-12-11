@@ -14,7 +14,7 @@ import {
 	withLoopPhase,
 } from "@oh-my-pi/pi-utils";
 import { LRUCache } from "@oh-my-pi/pi-utils/lru";
-import type { EmbeddingModel } from "fastembed";
+import type { EmbeddingModel, FlagEmbedding } from "fastembed";
 import { loadFastembed } from "./fastembed-runtime";
 import {
 	type EmbeddingOutput,
@@ -136,15 +136,37 @@ export async function defaultLocalModelInitializer(options: LocalModelInitOption
 	const cacheDir = options.cacheDir ?? fastembedCacheDir();
 	const initOptions = options.cacheDir === undefined ? { ...options, cacheDir } : options;
 	const { FlagEmbedding } = await loadFastembed();
+	let encoder: FlagEmbedding;
 	try {
-		return await FlagEmbedding.init(initOptions);
+		encoder = await FlagEmbedding.init(initOptions);
 	} catch (error) {
 		const message = error instanceof Error ? error.message : "";
 		if (/Protobuf parsing failed/i.test(message) && (await quarantineCorruptModelFile(message, cacheDir))) {
-			return FlagEmbedding.init(initOptions);
+			encoder = await FlagEmbedding.init(initOptions);
+		} else {
+			throw error;
 		}
-		throw error;
 	}
+	return unpadded(encoder);
+}
+
+/**
+ * Run each text through `encoder` at its own token length (upstream #22355).
+ *
+ * fastembed 3.0.0 pads every input to the full 512-token window, so a short recall
+ * query paid for a whole window. Its `embed` sizes the batch tensor from the first
+ * row, so unpadded rows cannot share a pass; one text per pass measured faster than
+ * padding each batch to its longest row. Vectors are unchanged: pooling already
+ * ignores padded positions.
+ */
+export function unpadded(encoder: FlagEmbedding): LocalEmbeddingModel {
+	// `tokenizer` is private in fastembed's typings; fastembed is pinned (package.json dependencies).
+	encoder["tokenizer"].disablePadding();
+	return {
+		async *embed(texts) {
+			for (const text of texts) yield* encoder.embed([text]);
+		},
+	};
 }
 
 function activeEmbeddingOptions() {
