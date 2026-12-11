@@ -83,7 +83,7 @@ Set up in an Unraid terminal (or `ssh root@<unraid>`):
 
 ### Deploying a release
 
-A release is a tag `vX.Y.Z` on `main` whose `.claude-plugin/plugin.json` already says `X.Y.Z`. Pushing the tag runs `.github/workflows/release.yml`, which refuses to publish when the two disagree, then builds and pushes `ghcr.io/interstellar-code/hal-m:X.Y.Z` and moves `:stable` to it.
+A release is a tag `vX.Y.Z` on `main` whose `.claude-plugin/plugin.json` already says `X.Y.Z`. Pushing the tag runs `.github/workflows/release.yml`, which refuses to publish when the two disagree, then builds and pushes `ghcr.io/interstellar-code/hal-m:X.Y.Z` and moves `:stable` to it. After the image and compatibility checks pass, the workflow creates a GitHub Release with generated notes; an existing release is left unchanged on reruns.
 
 On the server, `docker/unraid/deploy-hal-m.sh` deploys one:
 
