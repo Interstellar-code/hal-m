@@ -2,6 +2,10 @@
 
 Newest first. Each release is tagged `vX.Y.Z` on GitHub; the README, the pages in `docs/` and DESIGN.md describe the contracts.
 
+## Unreleased
+
+1. New `hal-m-admin` skill (`skills/hal-m-admin/`), installed with the plugin. It teaches an agent the existing upkeep scripts and slash commands, with a read-first, confirm-before-changing rule set. It carries two scripts, `scripts/embed.ts` (the `/hal-m-embed` work) and `scripts/tags.ts` (list, save and apply tags the agent proposes, with the same checks and backup as `/hal-m-tags apply`), so an agent can run those two itself; each refuses to write without `--confirm`. It adds no MCP tool, no hook and no change to the slash commands; `tests/bun/admin-skill.spec.ts` checks its frontmatter and that every script and command it names exists.
+
 ## Unreleased (upstream ports from oh-my-pi mnemopi 19.x)
 
 Engine build 18.12.3-mnemosyne.22. Run `/hal-m-setup` once after updating; outside Claude Code, `bun bin/update.ts` or Update… on the Health tab.
@@ -10,6 +14,13 @@ Engine build 18.12.3-mnemosyne.22. Run `/hal-m-setup` once after updating; outsi
 2. **A memory keeps at most 8 links of each kind, and a big bank no longer slows each save.** Every new memory used to be linked to every similar one, so the link table grew with the square of the bank and saves, sleeps and recall slowed as it grew (2,000 similar notes: 4.6 million links, 142 ms per save; now 52 thousand links, 7 ms). Memories only link to live notes. Links made before this are trimmed to the strongest 8 of each kind in small slices during saves and sleep, which deletes the extra link rows only, never memories (engine changes 42 and 43).
 3. **Fewer junk facts, and sleep no longer rewrites your notes.** Decimals, prices and IP addresses stop being stored as versions; facts like "Drafting is active" keep the whole word; names in other scripts and words like "tôi" are handled; a plain-line extractor answer keeps up to 20 facts, not 5. Daily consolidation now stores ordinary notes as written (commands and punctuation kept) instead of rewriting them, and its log says `verbatim`, `mixed` or `aaak`. Text cut at a size limit no longer splits an emoji (engine changes 44 to 48).
 4. **Recall previews show the part of a long memory that matches.** A memory recalled for something past its first 500 characters used to show only its beginning; now the preview is the passage that matches your question, with … at each cut end, still marked `truncated` with its `full_length`. Local embeddings of a short question no longer cost a full 512-token pass, which cuts the automatic-recall timeouts that fell back to keyword-only results (engine changes 49 and 50).
+
+## 0.39.1 (the server deploy keeps the container whole)
+
+1. `docker/unraid/deploy-hal-m.sh` read the container's environment back from the running container. A container the script made carries only what the script last gave it, so the Unraid hook lost `TAILSCALE_*`, `HOST_*` and `ORG_*` and Tailscale came up unregistered, needing approval by hand. The environment is now written out in full, and the server's settings come from the Unraid template by their `Target`, whichever of the `HALM_` or `MNEMOSYNE_` names it carries.
+2. The deploy stops before it removes anything when the dashboard password, the bind address or the Tailscale state directory is missing. Without the state directory the container registers a new node, and without a bind address the server answers on the LAN, which the docs say it must not.
+3. The rollback keeps the image the container had, by id, as `hal-m:rollback-running`, so a deploy that does not come up healthy always has something to put back, whether or not the running image carried a release label. The command also works as often as it is needed: it falls back to that image when there is no pointer, and it no longer points the Unraid template at a local tag it cannot pull.
+4. The rollback pointer no longer names the release that is running, so `--rollback` recovers the earlier release instead of redeploying the same one and reporting success.
 
 ## 0.39.0 (the Activity feed pages back; releases publish an image)
 
