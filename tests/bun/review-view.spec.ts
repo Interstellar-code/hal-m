@@ -11,7 +11,7 @@ import { body, engineCall, ROOT, tempDir, toolCall } from './helpers'
 
 // ui/review.ts is DOM code (checked by ui/tsconfig.json): loaded by a path tsc does not follow.
 const review = (await import(join(ROOT, 'ui', 'review.ts'))) as Record<string, any>
-const { candidateRow, filterButtons, historyLine, liveRows, LOW_IMPORTANCE, matchesReview, nearPartner, notLiveRow, parseQueue, parseReview, queueText, reviewCounts, reviewList, reviewRow, reviewText, stateMark } = review
+const { candidateRow, filterSelect, historyLine, liveRows, LOW_IMPORTANCE, matchesReview, nearPartner, notLiveRow, parseQueue, parseReview, queueText, reviewCounts, reviewList, reviewRow, reviewText, stateMark } = review
 
 describe('REVIEW 0.22: grace, kept, reasons, titles, groups and done rows', () => {
   const now = Date.UTC(2026, 10, 7, 12)
@@ -255,25 +255,19 @@ describe('The Review tab on a real store', () => {
     expect(reviewText('never', 2, 1000, 1500)).toEndWith('Looking at the newest 1000 of 1500 memories.')
   })
 
-  test('the filter buttons are aria-pressed toggles with their counts', () => {
+  test('the queue is one select with a count on every option; a change picks it', () => {
     withDocumentSync(() => {
       const picked: string[] = []
-      // 0.22.0: short labels, the long ones as titles; a "Needs a look" label leads the queues with a count.
-      const nodes = filterButtons({ never: 4, untagged: 3, stale: 2, low: 1, retire: 5, notlive: 6 }, 'stale', (f: string) => picked.push(f)) as FakeNode[]
-      expect(nodes[0]!.textContent).toBe('Needs a look')
-      const buttons = nodes.filter(n => n.tagName === 'button')
-      expect(buttons.map(b => b.texts().join(''))).toEqual(['Never recalled 4', 'No tags 3', 'Cold 30 days 2', 'Low importance 1', 'Retire candidates 5', 'Not live 6'])
-      expect(buttons.map(b => (b as unknown as { title: string }).title)).toEqual(['Never recalled', 'No tags', 'Not recalled in 30 days', 'Low importance (under 0.4)', 'Retire candidates', 'Not live'])
-      expect(buttons.map(b => b.attributes.get('aria-pressed'))).toEqual(['false', 'false', 'true', 'false', 'false', 'false'])
-      expect(buttons.every(b => b.className.startsWith('seg-btn q') && b.type === 'button')).toBe(true)
-      expect(buttons.find(b => b.dataset.filter === 'notlive')!.className).toBe('seg-btn q q-ash')
-      buttons[1]!.fire('click')
+      const nodes = filterSelect({ never: 4, untagged: 3, stale: 2, low: 1, retire: 5, notlive: 6 }, 'stale', (f: string) => picked.push(f)) as FakeNode[]
+      expect(nodes).toHaveLength(1)
+      const select = nodes[0]!.all().find(n => n.tagName === 'select')!
+      expect(select.attributes.get('aria-label')).toBe('Queue')
+      const options = select.children as FakeNode[]
+      expect(options.map(o => o.textContent)).toEqual(['Never recalled (4)', 'No tags (3)', 'Cold 30 days (2)', 'Low importance (1)', 'Retire candidates (5)', 'Not live (6)'])
+      expect(options.map(o => o.value)).toEqual(['never', 'untagged', 'stale', 'low', 'retire', 'notlive'])
+      select.value = 'untagged'
+      select.fire('change')
       expect(picked).toEqual(['untagged'])
-      // A queue with nothing in it moves under "Clear", dashed, with ✓ 0.
-      const split = filterButtons({ never: 2, untagged: 0, stale: 0, low: 0, retire: 0, notlive: 1 }, 'never', () => {}) as FakeNode[]
-      expect(split.map(n => (n.tagName === 'button' ? n.dataset.filter : `[${n.textContent}]`))).toEqual(['[Needs a look]', 'never', 'notlive', '[Clear]', 'untagged', 'stale', 'low', 'retire'])
-      expect(split.find(n => n.dataset.filter === 'low')!.className).toBe('seg-btn q q-clear')
-      expect(split.find(n => n.dataset.filter === 'low')!.texts().join('')).toBe('Low importance ✓ 0')
     })
   })
 
@@ -362,7 +356,7 @@ describe('The Review tab on a real store', () => {
       // Retiring the third row calls the host once, for the third row's memory.
       rows[2]!.all().find((n: FakeNode) => n.tagName === 'button' && n.textContent === 'Retire')!.fire('click')
       expect(calls).toEqual([`retire ${data.rows[2].id}`])
-      const labels = (filterButtons({ never: 0, untagged: 0, stale: 0, low: 0, retire: 0, notlive: 0 }, 'never', () => {}) as FakeNode[]).map(b => b.texts().join('').toLowerCase())
+      const labels = (filterSelect({ never: 0, untagged: 0, stale: 0, low: 0, retire: 0, notlive: 0 }, 'never', () => {}) as FakeNode[]).flatMap(b => b.all().map(n => n.textContent.toLowerCase()))
       expect(labels.some(label => /\b(all|select)\b/.test(label))).toBe(false)
     })
     // The page has no bulk markup and no loop that retires more than one memory per confirm.
