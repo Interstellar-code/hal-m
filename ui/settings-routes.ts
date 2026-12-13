@@ -52,6 +52,8 @@ export const BACKUP_TIMEOUT_MS = 120_000
 const BACKUP_NAME = /^mnemopi-\d{8}T\d{9}Z\.db$/
 const OPTION_KEY = /^[A-Za-z][A-Za-z0-9_]{0,63}$/
 const CONTROL = /[\p{Cc}\u2028\u2029]/u
+/** The most settings one batch save or reset may name. */
+export const BATCH_MAX = 50
 export const OPTION_ITEM_MAX = 80
 export const OPTION_TEXT_MAX = 1000
 
@@ -656,10 +658,116 @@ export function settingsRoutes(config: SettingsConfig, log: (fields: ActivityFie
     return exclusive(() => (def !== undefined ? changeConfig(id, def, body, false) : changeOption(id, body, false)))
   }
 
+  // ---- several settings at once (the Settings page's Save bar and its Default settings buttons) ----
+
+  const asSettingId = (id: unknown): { id: string; def: SettingDef | undefined } | string => {
+    if (typeof id !== 'string' || id.length > 64) return 'id must be a setting id'
+    const def = findSetting(id)
+    if (def === undefined && (id.includes('.') || !OPTION_KEY.test(id))) return `${id.slice(0, 64)}: not a setting`
+    return { id, def }
+  }
+
+  /** One result line for a setting from the single-setting answer. */
+  const resultOf = (id: string, answer: Answer) => {
+    const reply = isObject(answer.body) ? answer.body : {}
+    const ok = answer.status >= 200 && answer.status < 300
+    return ok ? { ...reply, id, ok: true, status: answer.status } : { id, ok: false, status: answer.status, error: typeof reply.error === 'string' ? reply.error : `the server answered ${answer.status}`, ...(reply.needsConfirm === true ? { needsConfirm: true } : {}) }
+  }
+
+  /**
+   * POST /api/settings/batch { changes: [{ id, value | add | remove, confirm? }] }: the changes of one Save.
+   * The config.json settings are checked together (each one, and the rules between them, such as warn length under
+   * max length) and written in ONE atomic write, or none of them is: a refusal names the setting and nothing is changed,
+   * and no plugin option is tried. Plugin options then go one by one through the claude CLI (it takes one key per call),
+   * so each has its own result and some may fail while the config part is saved.
+   */
+  function batch(text: string): Promise<Answer> {
+    const body = parseBody(text, ['changes'])
+    if (typeof body === 'string') return Promise.resolve(bad(body))
+    const changes = body.changes
+    if (!Array.isArray(changes) || changes.length === 0 || changes.length > BATCH_MAX) return Promise.resolve(bad(`changes must be a list of 1 to ${BATCH_MAX} settings`))
+    const items: { id: string; def: SettingDef | undefined; body: Record<string, unknown> }[] = []
+    for (const change of changes) {
+      if (!isObject(change)) return Promise.resolve(bad('each change must be an object'))
+      const extra = Object.keys(change).filter(key => !['id', 'value', 'add', 'remove', 'confirm'].includes(key))
+      if (extra.length > 0) return Promise.resolve(bad(`unexpected field: ${extra[0]!.slice(0, 40)}`))
+      const named = asSettingId(change.id)
+      if (typeof named === 'string') return Promise.resolve(bad(named, named.endsWith('not a setting') ? 404 : 400))
+      if (items.some(item => item.id === named.id)) return Promise.resolve(bad(`${named.id}: named twice`))
+      if (['value', 'add', 'remove'].filter(name => name in change).length !== 1) return Promise.resolve(bad(`${named.id}: send exactly one of value, add or remove`))
+      items.push({ id: named.id, def: named.def, body: change })
+    }
+    return exclusive(async () => {
+      const patch: Record<string, unknown> = {}
+      const current = readConfig(config.root)
+      for (const item of items.filter(entry => entry.def !== undefined)) {
+        const def = item.def!
+        if ('add' in item.body || 'remove' in item.body) {
+          if (def.type !== 'words' && def.type !== 'pick') return bad(`${item.id}: is not a list; send value`)
+          const list = settingValue(current, item.id) as string[]
+          if ('add' in item.body) {
+            if (typeof item.body.add !== 'string') return bad(`${item.id}: add must be text`)
+            patch[item.id] = [...list, item.body.add]
+          } else {
+            if (typeof item.body.remove !== 'string') return bad(`${item.id}: remove must be text`)
+            const gone = item.body.remove.trim().toLowerCase()
+            const kept = list.filter(entry => entry.toLowerCase() !== gone)
+            if (kept.length === list.length) return bad(`${item.id}: that item is not in the list`, 404)
+            patch[item.id] = kept
+          }
+        } else {
+          patch[item.id] = item.body.value
+        }
+      }
+      const results: Record<string, unknown>[] = []
+      if (Object.keys(patch).length > 0) {
+        const written = writeConfig(config.root, patch)
+        if (!written.ok) return bad(`${written.key}: ${written.reason}`)
+        logChanges(written.changes)
+        const now = readConfig(config.root)
+        for (const item of items.filter(entry => entry.def !== undefined)) {
+          results.push({ id: item.id, ok: true, status: 200, value: settingValue(now, item.id), default: item.def!.default, applies: item.def!.applies, changed: written.changes.some(change => change.key === item.id) })
+        }
+      }
+      for (const item of items.filter(entry => entry.def === undefined)) results.push(resultOf(item.id, await changeOption(item.id, item.body, false)))
+      const failed = results.filter(result => result.ok !== true).length
+      return { status: 200, body: { ok: failed === 0, done: results.length - failed, failed, results } }
+    })
+  }
+
+  /** POST /api/settings/reset { ids: [...] }: those settings back to their defaults, the config ones in one atomic write. */
+  function resetMany(ids: unknown): Promise<Answer> {
+    if (!Array.isArray(ids) || ids.length === 0 || ids.length > BATCH_MAX) return Promise.resolve(bad(`ids must be a list of 1 to ${BATCH_MAX} settings`))
+    const items: { id: string; def: SettingDef | undefined }[] = []
+    for (const id of ids) {
+      const named = asSettingId(id)
+      if (typeof named === 'string') return Promise.resolve(bad(named, named.endsWith('not a setting') ? 404 : 400))
+      if (!items.some(item => item.id === named.id)) items.push(named)
+    }
+    return exclusive(async () => {
+      const patch: Record<string, unknown> = {}
+      for (const item of items.filter(entry => entry.def !== undefined)) patch[item.id] = null
+      const results: Record<string, unknown>[] = []
+      if (Object.keys(patch).length > 0) {
+        const written = writeConfig(config.root, patch)
+        if (!written.ok) return bad(`${written.key}: ${written.reason}`)
+        logChanges(written.changes)
+        const now = readConfig(config.root)
+        for (const item of items.filter(entry => entry.def !== undefined)) {
+          results.push({ id: item.id, ok: true, status: 200, value: settingValue(now, item.id), default: item.def!.default, applies: item.def!.applies, changed: written.changes.some(change => change.key === item.id) })
+        }
+      }
+      for (const item of items.filter(entry => entry.def === undefined)) results.push(resultOf(item.id, await changeOption(item.id, {}, true)))
+      const failed = results.filter(result => result.ok !== true).length
+      return { status: 200, body: { ok: failed === 0, done: results.length - failed, failed, results } }
+    })
+  }
+
   /** POST /api/settings/reset */
   function reset(text: string): Promise<Answer> {
-    const body = parseBody(text, ['id', 'all', 'confirm'])
+    const body = parseBody(text, ['id', 'all', 'confirm', 'ids'])
     if (typeof body === 'string') return Promise.resolve(bad(body))
+    if ('ids' in body) return 'id' in body || 'all' in body ? Promise.resolve(bad('send ids, or id, or all')) : resetMany(body.ids)
     if ('all' in body) {
       if ('id' in body || body.all !== true || body.confirm !== 'reset') return Promise.resolve(bad('reset all needs { all: true, confirm: "reset" }'))
       return exclusive(async () => {
@@ -721,5 +829,5 @@ export function settingsRoutes(config: SettingsConfig, log: (fields: ActivityFie
     })
   }
 
-  return { read, update, reset, backup }
+  return { read, update, batch, reset, backup }
 }

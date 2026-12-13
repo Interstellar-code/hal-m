@@ -3350,6 +3350,10 @@ export async function startServer(config: Config, options: ServerOptions = {}): 
       server.timeout(request, 0)
       return post(request, (_views, text) => settings.update(text))
     }
+    if (path === '/api/settings/batch') {
+      server.timeout(request, 0)
+      return post(request, (_views, text) => settings.batch(text))
+    }
     if (path === '/api/settings/reset') {
       server.timeout(request, 0)
       return post(request, (_views, text) => settings.reset(text))

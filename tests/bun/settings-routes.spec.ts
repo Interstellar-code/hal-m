@@ -762,3 +762,83 @@ describe('HAL-M names: old and new spellings (plan 3.2, F-M4, F-M5, F-m3)', () =
     expect((await world.post('/api/settings/update', { id: 'embeddings', value: 'off' })).body.restartNeeded).toBe(true)
   })
 })
+
+describe('POST /api/settings/batch and reset by ids (PR 7 of the dashboard redesign wiring)', () => {
+  const batch = (world: World, changes: unknown) => world.post('/api/settings/batch', { changes })
+
+  test('config settings are checked together and written in one atomic write', async () => {
+    const world = await boot()
+    const { status, body } = await batch(world, [
+      { id: 'guard.warnLength', value: 1000 },
+      { id: 'tags.maxPerMemory', value: 4 },
+      { id: 'guard.neverSave', add: 'project-codename-x' },
+    ])
+    expect(status).toBe(200)
+    expect(body).toMatchObject({ ok: true, done: 3, failed: 0 })
+    expect(body.results.map((r: any) => r.id)).toEqual(['guard.warnLength', 'tags.maxPerMemory', 'guard.neverSave'])
+    expect(world.config()).toMatchObject({ guard: { warnLength: 1000, neverSave: ['project-codename-x'] }, tags: { maxPerMemory: 4 } })
+    expect(writes(world).length).toBe(0)
+  })
+
+  test('one bad value refuses the whole config part and writes nothing', async () => {
+    const world = await boot()
+    const refused = await batch(world, [{ id: 'tags.maxPerMemory', value: 4 }, { id: 'guard.warnLength', value: 5000 }])
+    expect(refused.status).toBe(400)
+    expect(refused.body.error).toContain('guard.')
+    expect(world.config()).toBeUndefined()
+  })
+
+  test('the rules between settings are checked on the combined result', async () => {
+    const world = await boot()
+    // Warn length above the default max length is refused alone, and fine when max length is raised in the same save.
+    expect((await batch(world, [{ id: 'guard.warnLength', value: 5000 }])).status).toBe(400)
+    const together = await batch(world, [{ id: 'guard.warnLength', value: 5000 }, { id: 'guard.maxLength', value: 6000 }])
+    expect(together.status).toBe(200)
+    expect(world.config()).toMatchObject({ guard: { warnLength: 5000, maxLength: 6000 } })
+  })
+
+  test('a plugin option in the same save goes through the CLI, with its own result', async () => {
+    const world = await boot()
+    const reply = await batch(world, [{ id: 'guard.minLength', value: 20 }, { id: 'guardMode', value: 'warn' }])
+    expect(reply.status).toBe(200)
+    expect(reply.body).toMatchObject({ ok: true, done: 2, failed: 0 })
+    expect(writes(world).length).toBe(1)
+    expect(world.config()).toMatchObject({ guard: { minLength: 20 } })
+  })
+
+  test('an option that needs its value typed again fails alone; the config part stays saved', async () => {
+    const world = await boot()
+    const reply = await batch(world, [{ id: 'guard.minLength', value: 20 }, { id: 'memoryDir', value: '/tmp/elsewhere' }])
+    expect(reply.status).toBe(200)
+    expect(reply.body).toMatchObject({ ok: false, done: 1, failed: 1 })
+    expect(reply.body.results[1]).toMatchObject({ id: 'memoryDir', ok: false, needsConfirm: true })
+    expect(world.config()).toMatchObject({ guard: { minLength: 20 } })
+    expect(writes(world).length).toBe(0)
+  })
+
+  test('a malformed request is a 400 and changes nothing', async () => {
+    const world = await boot()
+    for (const changes of [[], 'x', [{ id: 'guard.minLength' }], [{ id: 'guard.minLength', value: 20, add: 'x' }], [{ id: 'guard.minLength', value: 20 }, { id: 'guard.minLength', value: 21 }], [{ id: 'nope.nothing', value: 1 }], [{ id: 'guard.minLength', value: 20, extra: 1 }], Array.from({ length: 51 }, () => ({ id: 'guard.minLength', value: 20 }))]) {
+      expect((await batch(world, changes)).status).toBeGreaterThanOrEqual(400)
+    }
+    expect(world.config()).toBeUndefined()
+  })
+
+  test('the batch route keeps the server\'s protections: POST only, same origin, JSON', async () => {
+    const world = await boot()
+    expect((await world.get('/api/settings/batch')).status).toBe(405)
+    expect((await world.post('/api/settings/batch', { changes: [{ id: 'guard.minLength', value: 20 }] }, { Authorization: `Bearer ${world.started.token}`, Origin: 'http://evil.example', 'Content-Type': 'application/json' })).status).toBe(403)
+    expect((await world.post('/api/settings/batch', '{"changes":[]}', { Authorization: `Bearer ${world.started.token}`, Origin: world.base, 'Content-Type': 'text/plain' })).status).toBe(415)
+  })
+
+  test('reset by ids puts those settings back in one write and leaves the others', async () => {
+    const world = await boot()
+    await batch(world, [{ id: 'guard.minLength', value: 20 }, { id: 'tags.maxPerMemory', value: 4 }, { id: 'expiry.contextDays', value: 30 }])
+    const reply = await world.post('/api/settings/reset', { ids: ['guard.minLength', 'tags.maxPerMemory'] })
+    expect(reply.status).toBe(200)
+    expect(reply.body).toMatchObject({ ok: true, done: 2, failed: 0 })
+    expect(world.config()).toEqual({ version: 1, expiry: { contextDays: 30 } })
+    expect((await world.post('/api/settings/reset', { ids: [] })).status).toBe(400)
+    expect((await world.post('/api/settings/reset', { ids: ['guard.minLength'], all: true })).status).toBe(400)
+  })
+})
