@@ -141,6 +141,12 @@ ENVFILE=$(mktemp)
   fi
 } > "$ENVFILE"
 
+# Funnel (public access) is opt-in: only when the Unraid template says so. The Tailscale hook resets serve and
+# funnel at every start, so a recreated container without this would be tailnet-only again.
+if [ -f "$TEMPLATE" ] && grep -q '<TailscaleServe>funnel</TailscaleServe>' "$TEMPLATE"; then
+  echo "TAILSCALE_FUNNEL=true" >> "$ENVFILE"
+fi
+
 grep -q '^MNEMOSYNE_UI_PASSWORD=.' "$ENVFILE" \
   || die "no dashboard password in $TEMPLATE; set one in Unraid and try again"
 grep -q '^MNEMOSYNE_BIND=.' "$ENVFILE" \
