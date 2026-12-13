@@ -3003,7 +3003,10 @@ function openForm(memory: Memory | undefined, sheet: { title: string; returnFocu
     },
     memory as FormMemory | undefined,
   )
-  openSheet({ ...sheet, title: memory === undefined ? 'New memory' : 'Edit memory', body: built.element })
+  // Typing in the form marks it unsaved: Close and Escape then ask before throwing the text away.
+  let touched = false
+  built.element.addEventListener('input', () => (touched = true))
+  openSheet({ ...sheet, title: memory === undefined ? 'New memory' : 'Edit memory', body: built.element, guard: () => (touched ? 'Close without saving? Your changes will be lost.' : null) })
   built.focus()
 }
 
@@ -3228,7 +3231,29 @@ function wireBulk() {
   }
 }
 
+const HELP: Record<View, string[]> = {
+  map: ['Galaxy shows projects as planets and memories as asteroids; Timeline shows when they were saved.', 'Press a memory to see it in full.'],
+  memories: ['Every memory in the store. Filter by text, project, reach or kind; press a column to sort.', 'Tick rows to retire, restore, pin or tag many at once. Retire is reversible; Forget is not.'],
+  activity: ['What the apps did with the store: saves, recalls, retires and forgets, newest first.', 'Press a row to see its detail; pause keeps the list still while you read.'],
+  search: ['Search the store the way an agent would, and see the score of each hit.'],
+  knowledge: ['What the store holds, grouped by tag and project.'],
+  review: ['Memories worth a second look: unused, old or similar. Retire hides one from recall and can be undone.'],
+  health: ['How big the store is, what the engine reports and what needs attention.'],
+  vocabulary: ['The tags in use and how often. Tags help recall find the right memory.'],
+  settings: ['Changes are staged: nothing is written until you save. Default settings puts a section back.'],
+}
+
+function wireHelp() {
+  const button = maybe('help')
+  button?.addEventListener('click', () => {
+    const body = el('div', undefined, 'help-body')
+    for (const line of HELP[current]) body.append(el('p', line))
+    openSheet({ title: `${VIEW_NAMES[current]}: help`, body, returnFocus: button })
+  })
+}
+
 function wireMemories() {
+  wireHelp()
   wireStateView()
   wireBulk()
   byId('mem-owner').addEventListener('change', () => void loadMemories())
