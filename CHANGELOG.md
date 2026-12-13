@@ -7,6 +7,7 @@ Newest first. Each release is tagged `vX.Y.Z` on GitHub; the README, the pages i
 1. `bun run smoke:ui` opens all nine tabs in light and dark in a real browser against a temporary store and fails on any console error or failed request.
 2. `GET /api/memories` takes `offset`, `state`, and column sorts with `dir`, and answers `hasMore` and state counts. New `POST /api/memory/bulk` (retire, restore, pin, unpin, add_tag, forget) and `POST /api/settings/batch` (one atomic config write); reset takes a list of ids.
 3. The dashboard serves its own Inter font (`font-src 'self'`), form controls get a 3:1 border, Memories gets Load more, clickable column sorts, row checkboxes and a bulk bar, the memory popup gets Retire and Restore, every page gets a Help button, and closing a form with unsaved text asks first.
+4. `docker/unraid/deploy-hal-m.sh` keeps Tailscale Funnel on when the Unraid template says `funnel`; before, a release deploy left the server tailnet-only.
 
 ## 0.40.0 (upstream engine ports, an admin skill, rules for every agent)
 

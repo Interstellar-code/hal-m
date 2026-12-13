@@ -95,6 +95,8 @@ On the server, `docker/unraid/deploy-hal-m.sh` deploys one:
 
 It pulls the image, keeps the running one as `hal-m:rollback-<version>`, recreates the container with the config it already has, and health-checks it. A container that does not come up healthy puts the previous release back by itself. The data folder is a bind mount, so it is never copied, moved or deleted. The Unraid template's `Repository` is rewritten to the tag that was deployed, so Unraid's Update button pulls that release rather than silently reverting to what it held before.
 
+The script keeps Tailscale Funnel on only when the template's Tailscale Serve setting is `funnel` (`<TailscaleServe>funnel</TailscaleServe>`). Funnel puts the dashboard and `/mcp` on the public internet, behind the password and the device keys; leave the setting at `serve` unless you need that.
+
 ## Move a PC's memory to the server
 
 Once, before that PC switches to `serverUrl`:
