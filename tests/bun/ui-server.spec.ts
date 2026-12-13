@@ -249,7 +249,7 @@ describe('the dashboard server on a real WAL store', () => {
 
   test('SRV.2.a4 and a5: every reply has the strict CSP, no-referrer and nosniff, and no CORS allow header', async () => {
     expect(CSP).toBe(
-      "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     )
     expect(CSP).not.toContain('unsafe-')
     const origin = { Origin: 'http://evil.example' }
@@ -258,6 +258,7 @@ describe('the dashboard server on a real WAL store', () => {
       ['index.html', await fetch(`${base}/index.html`)],
       ['app.js', await fetch(`${base}/app.js`, { headers: origin })],
       ['style.css', await fetch(`${base}/style.css`)],
+      ['font', await fetch(`${base}/fonts/inter-latin.woff2`)],
       ['favicon', await fetch(`${base}/favicon.ico`)],
       ['health 200', await fetch(`${base}/api/health`, { headers: { ...auth(), ...origin } })],
       ['health 401', await fetch(`${base}/api/health`, { headers: origin })],
@@ -297,6 +298,14 @@ describe('the dashboard server on a real WAL store', () => {
     expect(app.headers.get('content-type')).toBe('text/javascript; charset=utf-8')
     expect(await app.text()).toBe(await buildApp())
     expect((await fetch(`${base}/style.css`)).headers.get('content-type')).toBe('text/css; charset=utf-8')
+    // The one font: its type, a long cache, the real file, and no other path under /fonts/.
+    const font = await fetch(`${base}/fonts/inter-latin.woff2`)
+    expect(font.status).toBe(200)
+    expect(font.headers.get('content-type')).toBe('font/woff2')
+    expect(font.headers.get('cache-control')).toContain('immutable')
+    const bytes = new Uint8Array(await font.arrayBuffer())
+    expect(String.fromCharCode(...bytes.slice(0, 4))).toBe('wOF2')
+    for (const path of ['/fonts/', '/fonts/OFL.txt', '/fonts/../server.ts', '/fonts/inter-latin.woff2/x', '/fonts/%2e%2e/server.ts']) expect([404, 405]).toContain((await fetch(`${base}${path}`)).status)
   })
 
   test('the health route reads the owners from the store through the read-only handle', async () => {

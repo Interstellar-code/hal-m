@@ -110,6 +110,11 @@ try {
       watch(page, () => where)
       await page.goto(link)
       await page.waitForSelector('#tabs button.tab')
+      // The self-hosted font (ui/fonts) loaded: the page drew with it, not with a fallback.
+      await page.evaluate(() => document.fonts.load('14px Inter'))
+      const fontLoaded = await page.evaluate(() => [...document.fonts].some(face => face.family.includes('Inter') && face.status === 'loaded'))
+      if (fontLoaded) pass(`${scheme}: the Inter font loaded`)
+      else fail(`${scheme}: the Inter font did not load`)
       for (const tab of TABS) {
         where = `${scheme}: ${tab}`
         await page.click(`#tabs button.tab[data-view="${tab}"]`)

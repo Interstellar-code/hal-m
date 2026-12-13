@@ -122,7 +122,7 @@ const VENDOR_DIR = join(UI_DIR, 'vendor')
 const IS_WINDOWS = process.platform === 'win32'
 
 export const CSP =
-  "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+  "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
 // On every reply, whatever its status.
 const SECURITY_HEADERS: Readonly<Record<string, string>> = {
@@ -3132,6 +3132,8 @@ export async function startServer(config: Config, options: ServerOptions = {}): 
   const startedAt = Date.now()
   const page = readFileSync(join(UI_DIR, 'index.html'))
   const style = readFileSync(join(UI_DIR, 'style.css'))
+  // The one font file (Inter, Latin, variable weight; ui/fonts/OFL.txt), served from here so the page loads nothing from outside.
+  const font = readFileSync(join(UI_DIR, 'fonts', 'inter-latin.woff2'))
   const app = await buildApp()
   const store: Store = { db: null }
   const engine = engineVersion(config.cli)
@@ -3376,6 +3378,8 @@ export async function startServer(config: Config, options: ServerOptions = {}): 
     '/index.html': () => reply(dev ? readFileSync(join(UI_DIR, 'index.html')) : page, 200, { 'Content-Type': 'text/html; charset=utf-8' }),
     '/app.js': () => reply(app, 200, { 'Content-Type': 'text/javascript; charset=utf-8' }),
     '/style.css': () => reply(dev ? readFileSync(join(UI_DIR, 'style.css')) : style, 200, { 'Content-Type': 'text/css; charset=utf-8' }),
+    // A fixed name, never a path from the request. The file never changes under this name, so it may be kept for a year.
+    '/fonts/inter-latin.woff2': () => reply(font, 200, { 'Content-Type': 'font/woff2', 'Cache-Control': 'public, max-age=31536000, immutable' }),
     // No icon: an empty answer, so a browser logs no failed request.
     '/favicon.ico': () => reply(null, 204),
   }
