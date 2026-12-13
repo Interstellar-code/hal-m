@@ -6,7 +6,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { COMMANDS } from '../../hooks/names'
-import { ROOT } from './helpers'
+import { isolatedEnv, ROOT } from './helpers'
 
 const DIR = join(ROOT, 'skills', 'hal-m-admin')
 const SKILL = readFileSync(join(DIR, 'SKILL.md'), 'utf8')
@@ -49,7 +49,8 @@ describe('hal-m-admin skill', () => {
 })
 
 describe('hal-m-admin skill scripts', () => {
-  const run = (script: string, ...args: string[]) => Bun.spawnSync(['bun', join(DIR, 'scripts', script), ...args])
+  const run = (script: string, ...args: string[]) =>
+    Bun.spawnSync(['bun', join(DIR, 'scripts', script), ...args], { env: { ...(process.env as Record<string, string>), ...isolatedEnv() } })
   test('both need an absolute --root', () => {
     for (const script of ['tags.ts', 'embed.ts']) {
       const ran = run(script)
