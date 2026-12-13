@@ -33,7 +33,10 @@
     </div>
   </header>
 
-  <p id="status" class="status" role="status">Loading…</p>
+  <div class="status-line">
+    <p id="status" class="status" role="status">Loading…</p>
+    <button id="status-dismiss" type="button" class="status-dismiss" aria-label="Dismiss this message" hidden>✕</button>
+  </div>
   <p id="lost-extra" class="lost-extra" hidden><span id="lost-next"></span> <button id="lost-retry" type="button" class="btn small">Try now</button></p>
   <section id="expired" class="expired-card" aria-labelledby="expired-title" hidden>
     <h1 id="expired-title" class="expired-title">This link no longer works</h1>
@@ -387,7 +390,7 @@
 
   <main id="view-search" class="main view column wide" hidden>
     <section class="sq-card" aria-label="Search">
-      <h1>Ask memory what Claude would see</h1>
+      <h1>Search</h1>
       <p class="sq-sub muted small">Same engine recall Claude uses, top 20, in rank order. Searching here does not count as a recall.</p>
       <form id="search-form" class="search-form sq-form">
         <label class="sq-q">
@@ -490,7 +493,7 @@
 
   <main id="view-review" class="main view column wide" hidden>
     <div class="titlebar">
-      <h1 id="review-title" tabindex="-1">Memory review</h1>
+      <h1 id="review-title" tabindex="-1">Review</h1>
       <span class="muted small">Go through one queue at a time: keep, open or retire. Retired memories can be restored from Not live.</span>
     </div>
     <div class="status-row">
@@ -546,7 +549,7 @@
 
   <main id="view-health" class="main view column wide" hidden>
     <div class="titlebar">
-      <h1 id="health-title" tabindex="-1">Memory health</h1>
+      <h1 id="health-title" tabindex="-1">Health</h1>
       <span class="muted small">What needs you first, then how the store is doing.</span>
       <span class="push-right muted small"><span id="health-checked"></span> · <button id="health-refresh" type="button" class="link small">refresh</button></span>
     </div>
@@ -599,7 +602,7 @@
   <main id="view-vocabulary" class="main view column wide" hidden>
     <div class="titlebar vocab-titlebar">
       <div class="vocab-intro">
-        <h1 id="vocab-title" tabindex="-1">Tag vocabulary</h1>
+        <h1 id="vocab-title" tabindex="-1">Vocabulary</h1>
         <span class="muted small">The tags a memory may carry, by namespace. Admit a candidate, or make a spelling count as an admitted tag. Nothing is removed on its own.</span>
       </div>
       <div class="vocab-tools">

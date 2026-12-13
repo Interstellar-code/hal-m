@@ -1032,6 +1032,9 @@ function setStatus(text: string, kind: 'ok' | 'error' | 'plain' = 'plain') {
   // messages are styled by kind (an amber strip; the expired card says the rest).
   status.hidden = text === CONNECTED
   status.dataset.kind = text === LOST ? 'lost' : expired ? 'expired' : kind
+  // A saved or failed message can be dismissed; the lost and expired strips cannot.
+  const dismiss = maybe('status-dismiss')
+  if (dismiss !== null) dismiss.hidden = status.hidden || text === LOST || expired || kind === 'plain'
 }
 
 // ---- The connection pill and the lost strip (0.17.0) ----
@@ -3256,6 +3259,10 @@ const HELP: Record<View, string[]> = {
 }
 
 function wireHelp() {
+  maybe('status-dismiss')?.addEventListener('click', () => {
+    byId('status').hidden = true
+    byId('status-dismiss').hidden = true
+  })
   const button = maybe('help')
   button?.addEventListener('click', () => {
     const body = el('div', undefined, 'help-body')
