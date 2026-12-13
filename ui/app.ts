@@ -3229,7 +3229,7 @@ const HELP: Record<View, string[]> = {
   map: ['Galaxy shows projects as planets and memories as asteroids; Timeline shows when they were saved.', 'Press a memory to see it in full.'],
   memories: ['Every memory in the store. Filter by text, project, reach or kind; press a column to sort.', 'Tick rows to retire, restore, pin or tag many at once. Retire is reversible; Forget is not.'],
   activity: ['What the apps did with the store: saves, recalls, retires and forgets, newest first.', 'Press a row to see its detail; pause keeps the list still while you read.'],
-  search: ['Search the store the way an agent would, and see the score of each hit.'],
+  search: ['Search the store the way an agent would, and see the score of each hit.', 'The ring is the engine\'s score (0 to 1). Marked words matched the query; "meaning" hits share no word with it. Below 0.50 is a weak match that Claude still receives.', 'Keys: / query · J K move · Enter open · M map.'],
   knowledge: ['What the store holds, grouped by tag and project.', 'Source recalls: how many times the memory an item came from was recalled; the bar is scaled to the most in the list. Last used turns amber after 30 days. An instruction is active or retired; a relation shows its confidence as five pips.'],
   review: ['Memories worth a second look: unused, old or similar. Retire hides one from recall and can be undone.'],
   health: ['How big the store is, what the engine reports and what needs attention.'],
@@ -4296,24 +4296,18 @@ function drawSearchHead() {
   else if (searchShown < list.length) text += ` · showing ${searchShown}`
   if (noteSkipped > 0) text += ` · the ${noteSkipped} smallest projects were not searched`
   note.textContent = text
-  const box = byId('search-sort')
+  const box = byId<HTMLSelectElement>('search-sort')
   const sorts: [HitSort, string][] = [
     ['rank', 'Rank'],
     ['newest', 'Newest'],
     ['recalled', 'Most recalled'],
   ]
-  box.replaceChildren(
-    ...sorts.map(([sort, label]) => {
-      const button = el('button', label, 'seg-btn')
-      button.type = 'button'
-      button.setAttribute('aria-pressed', String(sort === searchSort))
-      button.addEventListener('click', () => {
-        searchSort = sort
-        drawHits(false)
-      })
-      return button
-    }),
-  )
+  box.replaceChildren(...sorts.map(([sort, label]) => Object.assign(el('option', label), { value: sort })))
+  box.value = searchSort
+  box.onchange = () => {
+    searchSort = box.value as HitSort
+    drawHits(false)
+  }
 }
 
 const KIND_WORD = (kind: string) => (kind === 'unknown' ? 'Unknown' : kind[0]!.toUpperCase() + kind.slice(1))
@@ -4330,10 +4324,10 @@ function drawSearchAside() {
   // One drop-down per facet, each counted over all the hits; choosing a value filters the list, "Any" clears it.
   const dropdown = (facet: HitFacet, label: string, entries: [string, number][], text: (value: string) => string) => {
     const wrap = el('label', undefined, 'field-inline')
-    wrap.append(el('span', label, 'sr-only'))
+    wrap.append(el('span', label, 'act-lbl'))
     const select = el('select', undefined, 'input')
     select.setAttribute('aria-label', label)
-    const any = el('option', `${label}: any`)
+    const any = el('option', 'Any')
     any.value = ''
     select.append(any)
     for (const [value, count] of entries) {

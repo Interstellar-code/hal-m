@@ -386,7 +386,7 @@
 
   <main id="view-search" class="main view column wide" hidden>
     <section class="sq-card" aria-label="Search">
-      <h1>Search</h1>
+      <div class="titlebar"><h1>Search</h1><span class="muted small">Ask memory what Claude would see.</span></div>
       <p class="sq-sub muted small">Same engine recall Claude uses, top 20, in rank order. Searching here does not count as a recall.</p>
       <form id="search-form" class="search-form sq-form">
         <label class="sq-q">
@@ -414,9 +414,9 @@
       <section class="sr-main" aria-label="Results">
         <div id="search-head" class="rhead" hidden>
           <p id="search-note" class="rhead-text small" role="status" hidden></p>
-          <div id="search-sort" class="segmented sm" role="group" aria-label="Sort results"></div>
+          <div id="search-facets" class="sq-facets" role="group" aria-label="Filter the results" hidden></div>
+          <label class="sq-sortlabel"><span class="act-lbl">Sort</span><select id="search-sort" class="input" aria-label="Sort results"></select></label>
         </div>
-        <div id="search-facets" class="sq-facets" role="group" aria-label="Filter the results" hidden></div>
         <div id="search-state" class="st-wrap"></div>
         <section id="search-entity" class="entity-card" aria-label="What memory knows about it" hidden></section>
         <ol id="search-results" class="hits sr-hits"></ol>

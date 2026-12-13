@@ -1951,6 +1951,27 @@ tr.grp td { padding: 0; background: var(--fill); border-bottom: 1px solid var(--
 .day-counts .day-count { display: none; }
 .day-counts { margin-left: auto; }
 
+/* ---- Search (the approved mockup) ---- */
+.sq-card { gap: 0; padding: 20px; border-radius: 12px; }
+.sq-card .titlebar { gap: 8px; }
+.sq-sub { margin: 4px 0 14px; font-size: 12px; }
+.sq-form { align-items: center; gap: 8px 12px; }
+.sq-q { min-height: 44px; padding: 0 12px; border-radius: 8px; }
+.sq-q svg { display: none; }
+.sq-input { font-size: 16px; }
+.sq-owner { min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; gap: 6px; font-size: 13px; }
+.sq-owner-label { color: var(--text); font-size: 13px; }
+.sq-select { min-height: 36px; height: 36px; padding: 0 8px; border: 1px solid var(--ctl); border-radius: 8px; background: var(--surface); font-weight: 400; }
+.sq-go { min-height: 40px; padding: 0 20px; border-radius: 8px; }
+.sq-under { margin-top: 12px; font-size: 12px; justify-content: flex-start; }
+.sr-layout { display: block; }
+.sr-aside { display: none; }
+.rhead { gap: 8px 16px; }
+.rhead .sq-facets { margin-left: auto; }
+.sq-sortlabel { display: inline-flex; align-items: center; }
+.rhead .input { height: 36px; min-height: 36px; font-size: 14px; }
+.sq-facets .field-inline { display: inline-flex; align-items: center; }
+
 /* ---- Search: the entity card (0.28.1) ---- */
 .entity-card { margin: 0 0 12px; padding: 14px 16px; border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 12px; background: var(--surface); }
 .entity-card .ec-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
