@@ -148,6 +148,8 @@ export const ENGINE_TIMEOUT_MS = 20_000
 // The views (plan phase VIEW).
 // GET /api/memories: at most this many rows, each with this much of its text.
 export const LIST_LIMIT = 1000
+/** The furthest offset a list read may ask for. */
+export const MAX_OFFSET = 1_000_000
 export const PREVIEW_CHARS = 240
 // POST /api/search: the engine's top hits per owner (the page shows 10, then "Show more");
 // across owners, at most this many owners (the largest), once each.
@@ -702,6 +704,21 @@ const SORTS: Readonly<Record<string, { where?: string; order: string }>> = {
   never: { where: 'COALESCE(recall_count, 0) = 0', order: 'timestamp DESC, id' },
 }
 
+/**
+ * The column sorts of the Memories table (`sort=<column>&dir=asc|desc`): the expression each orders by. The reach
+ * column orders by the reach name the table shows (all, shared, project). Every order ends in `id`, so a page boundary
+ * (offset) never repeats or skips a row.
+ */
+const COLUMN_SORTS: Readonly<Record<string, { expr: string; first: 'asc' | 'desc' }>> = {
+  kind: { expr: "lower(COALESCE(NULLIF(memory_type, ''), 'unknown'))", first: 'asc' },
+  text: { expr: 'lower(content)', first: 'asc' },
+  project: { expr: 'lower(session_id)', first: 'asc' },
+  reach: { expr: `(${"CASE WHEN session_id = 'global' THEN 'all' WHEN scope = 'global' THEN 'shared' ELSE 'project' END"})`, first: 'asc' },
+  importance: { expr: 'COALESCE(importance, 0)', first: 'desc' },
+  recalls: { expr: 'COALESCE(recall_count, 0)', first: 'desc' },
+  saved: { expr: 'timestamp', first: 'desc' },
+}
+
 /** A memory id as the API takes it: a non-empty string of at most 64 characters, no control characters. */
 export function isMemoryId(value: unknown): value is string {
   // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what it refuses
@@ -741,15 +758,33 @@ type ListRow = {
   memory_type: string | null
 }
 
-/** GET /api/memories?owner=&sort=newest|recalled|never&q=&tag=&untagged=1&reach=all|shared|project&kind=&limit= */
+/**
+ * GET /api/memories?owner=&sort=newest|recalled|never|<column>&dir=asc|desc&q=&tag=&untagged=1&reach=all|shared|project&kind=
+ *   &state=live|gone|all&limit=&offset=
+ * `sort` is one of the three original orders, or a table column (kind, text, project, reach, importance, recalls, saved)
+ * with `dir` (default: the column's natural direction). `state` keeps live rows, or rows that are not live, or all (the
+ * default: no filter). `offset` skips that many rows of the ordered, filtered list, so the table can load more. The reply
+ * adds `offset`, `hasMore` and `states` ({live, gone}: the counts under the text, project and tag filters only).
+ */
 export function listMemories(db: Database | null, params: URLSearchParams): Answer {
   const owner = params.get('owner') ?? ''
   const sortName = params.get('sort') || 'newest'
   const q = params.get('q') ?? ''
   const limitText = params.get('limit')
   const limit = limitText === null ? LIST_LIMIT : Number(limitText)
-  const sort = SORTS[sortName]
-  if (sort === undefined || !Object.hasOwn(SORTS, sortName)) return { status: 400, body: { error: 'sort must be newest, recalled or never' } }
+  const column = Object.hasOwn(COLUMN_SORTS, sortName) ? COLUMN_SORTS[sortName] : undefined
+  const sort = column === undefined ? SORTS[sortName] : { order: '' }
+  if (sort === undefined || (column === undefined && !Object.hasOwn(SORTS, sortName))) {
+    return { status: 400, body: { error: `sort must be newest, recalled, never or a column (${Object.keys(COLUMN_SORTS).join(', ')})` } }
+  }
+  const dirText = params.get('dir')
+  if (dirText !== null && dirText !== 'asc' && dirText !== 'desc') return { status: 400, body: { error: 'dir must be asc or desc' } }
+  const dir = (dirText ?? column?.first ?? 'desc').toUpperCase()
+  const offsetText = params.get('offset')
+  const offset = offsetText === null ? 0 : Number(offsetText)
+  if (!Number.isInteger(offset) || offset < 0 || offset > MAX_OFFSET) return { status: 400, body: { error: `offset must be 0 to ${MAX_OFFSET}` } }
+  const stateName = params.get('state') ?? 'all'
+  if (stateName !== 'live' && stateName !== 'gone' && stateName !== 'all') return { status: 400, body: { error: 'state must be live, gone or all' } }
   if (!Number.isInteger(limit) || limit < 1 || limit > LIST_LIMIT) return { status: 400, body: { error: `limit must be 1 to ${LIST_LIMIT}` } }
   if (owner.length > 200 || q.length > 200) return { status: 400, body: { error: 'owner and q are at most 200 characters' } }
   // Trimmed first, so a tag of only spaces is empty (refused), as a stored tag never has spaces around it.
@@ -758,7 +793,7 @@ export function listMemories(db: Database | null, params: URLSearchParams): Answ
   if (tag !== null && (tag === '' || tag.length > 200)) return { status: 400, body: { error: 'tag must be 1 to 200 characters' } }
   if (untaggedText !== null && untaggedText !== '1') return { status: 400, body: { error: 'untagged must be 1' } }
   if (tag !== null && untaggedText !== null) return { status: 400, body: { error: 'tag and untagged cannot be combined' } }
-  if (db === null) return { status: 200, body: { total: 0, count: 0, memories: [] } }
+  if (db === null) return { status: 200, body: { total: 0, count: 0, offset, hasMore: false, states: { live: 0, gone: 0 }, memories: [] } }
   const where: string[] = []
   const args: (string | number)[] = []
   if (owner) {
@@ -777,6 +812,20 @@ export function listMemories(db: Database | null, params: URLSearchParams): Answ
   }
   if (untaggedText !== null) where.push(untaggedSql())
   if (sort.where) where.push(sort.where)
+  // The live / not live split (valid_until and superseded_by come with the engine's migration: a store without them is all live).
+  const listColumns = tableColumns(db, 'working_memory')
+  const liveSql = listColumns.has('valid_until') && listColumns.has('superseded_by') ? '(superseded_by IS NULL AND (valid_until IS NULL OR valid_until > ?))' : listColumns.has('valid_until') ? '(valid_until IS NULL OR valid_until > ?)' : listColumns.has('superseded_by') ? '(superseded_by IS NULL AND ? IS NOT NULL)' : '(? IS NOT NULL)'
+  const nowIso = new Date().toISOString()
+  const stateCount = (live: boolean) => {
+    const clause = [...where, live ? liveSql : `NOT ${liveSql}`].join(' AND ')
+    return (db.query(`SELECT COUNT(*) AS n FROM working_memory WHERE ${clause}`).get(...args, nowIso) as { n: number }).n
+  }
+  const states = { live: stateCount(true), gone: stateCount(false) }
+  // The state filter joins the base, so the facet chips and the total count what the table can show.
+  if (stateName !== 'all') {
+    where.push(stateName === 'live' ? liveSql : `NOT ${liveSql}`)
+    args.push(nowIso)
+  }
   // reach= and kind= narrow further; the facet counts below are taken without them, so each chip says what picking it gives.
   const reach = params.get('reach')
   const kindName = params.get('kind')
@@ -802,9 +851,9 @@ export function listMemories(db: Database | null, params: URLSearchParams): Answ
     .query(
       `SELECT id, substr(content, 1, ?) AS preview, length(content) AS length, session_id AS owner, importance,
         recall_count, last_recalled, timestamp, scope, metadata_json, ${lifespan}, ${columns.has('memory_type') ? 'memory_type' : 'NULL AS memory_type'}
-       FROM working_memory ${clause} ORDER BY ${sort.order} LIMIT ?`,
+       FROM working_memory ${clause} ORDER BY ${column === undefined ? sort.order : `${column.expr} ${dir}, id`} LIMIT ? OFFSET ?`,
     )
-    .all(PREVIEW_CHARS, ...args, limit) as ListRow[]
+    .all(PREVIEW_CHARS, ...args, limit, offset) as ListRow[]
   // Each row's state (live, retired, expired or lapsed): the audit trail is read only for the rows that are not live.
   const now = new Date().toISOString()
   const notLive = rows.filter(row => memoryState(row, [], now) !== 'live').map(row => row.id)
@@ -814,7 +863,7 @@ export function listMemories(db: Database | null, params: URLSearchParams): Answ
     const state = memoryState({ valid_until, superseded_by }, trail.get(row.id) ?? [], now)
     return { ...row, recall_count: row.recall_count ?? 0, truncated: length > PREVIEW_CHARS, metadata, tags: tagsOf(metadata), state }
   })
-  return { status: 200, body: { total, count: memories.length, memories, facets } }
+  return { status: 200, body: { total, count: memories.length, offset, hasMore: offset + memories.length < total, states, memories, facets } }
 }
 
 /**
