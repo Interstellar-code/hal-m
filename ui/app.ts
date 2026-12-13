@@ -1891,12 +1891,13 @@ function drawMcpCard() {
 
 /** The groups, the rail and the quick filter counts: the filter box redraws these per keystroke, so the box keeps focus. */
 function drawSettingsGroups(data: SettingsData) {
+  settingsView.tab ??= data.groups[0]?.id
   byId('settings-groups').replaceChildren(...drawGroups(data, settingsView, settingsHost))
   maybe('settings-rail')?.replaceChildren(
     ...drawSettingsRail(data, settingsView, group => {
-      const card = (Array.from(byId('settings-groups').children) as HTMLElement[]).find(child => child.dataset?.group === group)
-      card?.scrollIntoView?.({ block: 'start', behavior: 'smooth' })
-    }),
+      settingsView.tab = group
+      drawSettingsGroups(data)
+    }, settingsHost.browser.length > 0),
   )
   maybe('settings-quick')?.replaceChildren(
     ...drawSettingsQuick(data, settingsView, mode => {
