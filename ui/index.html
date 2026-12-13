@@ -547,7 +547,7 @@
     <div class="titlebar">
       <h1 id="health-title" tabindex="-1">Health</h1>
       <span class="muted small">What needs you first, then how the store is doing.</span>
-      <span class="push-right muted small"><span id="health-checked"></span> · <button id="health-refresh" type="button" class="link small">refresh</button></span>
+      <span class="push-right muted small"><span id="health-checked"></span> · <button id="health-refresh" type="button" class="link small">Refresh</button></span>
     </div>
     <div class="status-row">
       <p id="health-status" class="notice-line small muted" role="status">Loading…</p>
@@ -562,7 +562,7 @@
         <ol id="health-findings" class="findings"></ol>
       </section>
       <aside id="foot" class="card foot system" aria-labelledby="health-system-title" hidden>
-        <h2 id="health-system-title" class="sys-title">System</h2>
+        <h2 id="health-system-title" class="card-title sys-title">System</h2>
         <dl id="facts" class="facts"></dl>
       </aside>
     </div>
@@ -583,14 +583,13 @@
           <button id="health-projects-more" type="button" class="link small" hidden></button>
         </section>
       </div>
-      <section class="card" aria-label="Storage">
-        <details id="health-storage-box">
-          <summary class="storage-summary"><span id="health-storage-summary">Storage</span> <span id="health-storage-chips" class="storage-chips"></span></summary>
-          <div class="storage-body">
-            <div id="health-storage-filter" class="segmented" role="group" aria-label="Show tables"></div>
-            <div id="health-storage" class="list storage-list"></div>
-          </div>
-        </details>
+      <section class="card storage-card" aria-label="Storage">
+        <div class="storage-head">
+          <h2 class="card-title">Storage</h2>
+          <span id="health-storage-summary" class="muted small"></span>
+          <label class="storage-show">Show<select id="health-storage-filter" class="input" aria-label="Show tables"></select></label>
+        </div>
+        <div id="health-storage" class="list storage-list"></div>
       </section>
     </div>
   </main>
