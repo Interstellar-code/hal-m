@@ -469,16 +469,16 @@ describe('VIEWS.1: the Knowledge tab on a real store', () => {
       const withPanel = tableRows(data, 'fact', panelHost) as unknown as FakeNode[]
       expect(withPanel.map(r => r.className)).toEqual(['row', 'exp', 'row'])
       expect((withPanel[1]!.children[0] as FakeNode).colSpan).toBe(6)
-      // Grouped: a project row, a topic row, then the items; a folded project shows only its row and topics.
+      // Grouped: a project row, then its items; a folded project shows only its row.
       const folds: string[] = []
       const grouped = k.groupedRows(data, 'fact', host(), NO_FILTER_OF(k), new Set(), (owner: string) => void folds.push(owner)) as FakeNode[]
-      expect(grouped.map(r => r.className)).toEqual(['grp', 'topic', 'row', 'row'])
+      expect(grouped.map(r => r.className)).toEqual(['grp', 'row', 'row'])
       expect(grouped[0]!.attributes.get('aria-expanded')).toBe('true')
       grouped[0]!.fire('keydown', { target: grouped[0], key: 'ArrowLeft', preventDefault() {} })
       expect(folds).toEqual(['project-alpha-1a2b'])
       const closed = k.groupedRows(data, 'fact', host(), NO_FILTER_OF(k), new Set(['project-alpha-1a2b']), () => {}) as FakeNode[]
       expect(closed.map(r => r.className)).toEqual(['grp'])
-      expect(closed[0]!.texts().join(' ')).toContain('standards')
+      expect(closed[0]!.texts().join(' ')).toContain('2 items')
       // The source panel: where it came from, the memory text, the siblings, Open memory and Show on map.
       const shown: string[] = []
       const panelOpened: string[] = []
@@ -496,7 +496,7 @@ describe('VIEWS.1: the Knowledge tab on a real store', () => {
     const html = readFileSync(join(ROOT, 'ui', 'index.html'), 'utf8')
     expect(app).toMatch(/const VIEWS = \['map', 'memories', 'activity', 'search', 'knowledge', 'review', 'health', 'vocabulary', 'settings'\] as const/)
     expect(app).toMatch(/knowledge: 'Knowledge', review: 'Review', health: 'Health', vocabulary: 'Vocabulary', settings: 'Settings'/)
-    for (const id of ['view-knowledge', 'view-review', 'review-status', 'review-retry', 'review-title', 'review-body', 'view-health', 'know-status', 'know-notice', 'know-tabs', 'know-summary', 'know-owner', 'know-sort', 'know-find', 'know-never', 'know-status-head', 'know-rows', 'know-item-head', 'know-body', 'know-retry', 'health-status', 'health-retry', 'health-title']) expect(html).toContain(`id="${id}"`)
+    for (const id of ['view-knowledge', 'view-review', 'review-status', 'review-retry', 'review-title', 'review-body', 'view-health', 'know-status', 'know-notice', 'know-tabs', 'know-summary', 'know-owner', 'know-topic', 'know-find', 'know-never', 'know-status-head', 'know-rows', 'know-item-head', 'know-body', 'know-retry', 'health-status', 'health-retry', 'health-title']) expect(html).toContain(`id="${id}"`)
     // Plain toggle buttons in a labelled group: no tablist without tabpanels and arrow keys.
     expect(html).toContain('<div id="know-tabs" class="know-tabs" role="group" aria-label="Knowledge kind">')
     expect(html).not.toMatch(/role="tab(list)?"/)

@@ -449,32 +449,21 @@
         <span class="muted small know-tabkeys"><kbd>1</kbd>–<kbd>5</kbd> switch kind</span>
       </div>
       <div class="know-bar">
-        <label class="mem-find know-find">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+        <label class="know-find">
           <span class="sr-only">Find</span>
-          <input id="know-find" class="mem-find-input" type="search" placeholder="Find text or topic" maxlength="200" autocomplete="off">
+          <input id="know-find" class="input know-find-input" type="search" placeholder="Find text or topic" maxlength="200" autocomplete="off">
           <kbd aria-hidden="true">/</kbd>
         </label>
-        <label class="field-inline"><span class="sr-only">Project</span>
-          <select id="know-owner" class="input"><option value="">All projects</option></select>
-        </label>
-        <span class="facet-label">Group</span>
+        <label><span class="sr-only">Project</span><select id="know-owner" class="input"><option value="">All projects</option></select></label>
+        <label><span class="sr-only">Topic</span><select id="know-topic" class="input"><option value="">All topics</option></select></label>
+        <span class="know-group-label">Group</span>
         <div id="know-group" class="segmented" role="group" aria-label="Group rows"></div>
-        <label class="field-inline"><span class="sr-only">Sort</span>
-          <select id="know-sort" class="input">
-            <option value="newest">Newest</option>
-            <option value="most">Most recalled source</option>
-            <option value="least">Least recalled source</option>
-            <option value="last">Last used</option>
-          </select>
-        </label>
         <div id="know-never" class="segmented know-state" role="group" aria-label="Show"></div>
       </div>
-      <div id="know-topics" class="know-topics" aria-label="Top topics"></div>
       <div class="table-wrap know-card">
         <table id="know-table" class="table know-table">
           <thead>
-            <tr><th id="know-item-head">Fact</th><th id="know-topic-head">Topic</th><th id="know-project-head">Project</th><th>From memory</th><th id="know-status-head">Status</th><th title="How many times the memory this item came from was recalled (all time). The engine keeps no usage count of its own for these items.">Source recalls</th><th>Last used</th></tr>
+            <tr><th id="know-item-head">Fact</th><th id="know-topic-head">Topic</th><th id="know-project-head">Project</th><th>From memory</th><th id="know-status-head">Status</th><th id="know-recalls-head" title="How many times the memory this item came from was recalled (all time). The engine keeps no usage count of its own for these items.">Source recalls</th><th id="know-last-head">Last used</th></tr>
           </thead>
           <tbody id="know-rows"></tbody>
         </table>
@@ -483,7 +472,6 @@
           <span class="muted small mem-keys"><kbd>J</kbd> <kbd>K</kbd> move · <kbd>Enter</kbd> show source · <kbd>O</kbd> open memory · <kbd>M</kbd> map · <kbd>←</kbd> <kbd>→</kbd> fold group</span>
         </div>
       </div>
-      <p class="muted small">Source recalls: how many times the memory an item came from was recalled; the bar is scaled to the most in the list. Last used turns amber after 30 days. An instruction is active or retired; a relation shows its confidence as five pips.</p>
     </div>
   </main>
 

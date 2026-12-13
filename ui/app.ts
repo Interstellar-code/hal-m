@@ -1438,8 +1438,6 @@ function drawKnowledgeRows() {
   } else byId('know-rows').replaceChildren(...rows)
   const table = byId('know-table')
   table.className = grouped ? 'table know-table kt-grouped' : 'table know-table'
-  byId('know-topic-head').hidden = grouped
-  byId('know-project-head').hidden = grouped
   const owners = new Set(rowsOf(data, kind, Date.now(), filter).map(row => row.owner)).size
   byId('know-foot').textContent = `${kindCount(kind, shown)} in ${owners} ${owners === 1 ? 'project' : 'projects'}${shown < data.items[kind].length ? ` (of ${data.items[kind].length})` : ''}`
   drawKnowledgeStates(data)
@@ -1492,44 +1490,49 @@ function drawKnowledgeTiles(data: KnowledgeData) {
   )
 }
 
-/** The top topics of this kind (under the project filter) as chips; a click filters by that topic. */
+/** The Topic drop-down: every topic of this kind (under the project filter) with its count; the choice is kept while it is there. */
 function drawKnowledgeTopics(data: KnowledgeData) {
-  const box = byId('know-topics')
+  const select = byId<HTMLSelectElement>('know-topic')
   const topics = topTopics(data.items[knowledgeView.kind], knowledgeView.filter.owner)
   const picked = knowledgeView.filter.topic ?? ''
-  if (topics.length === 0) {
-    box.replaceChildren()
-    return
-  }
-  const chip = (topic: string, count: number) => {
-    const button = el('button', undefined, 'chip-btn facet')
+  select.replaceChildren(Object.assign(el('option', 'All topics'), { value: '' }), ...topics.map(([topic, count]) => Object.assign(el('option', `${topic} (${count})`), { value: topic })))
+  if (picked !== '' && !topics.some(([topic]) => topic === picked)) knowledgeView.filter.topic = ''
+  select.value = knowledgeView.filter.topic ?? ''
+}
+
+/** The sortable column heads: a press sorts by that column, again reverses it, a third time goes back to newest. */
+const KNOW_COLUMNS: { id: string; sorts: KnowledgeSort[] }[] = [
+  { id: 'know-item-head', sorts: ['text'] },
+  { id: 'know-topic-head', sorts: ['topic'] },
+  { id: 'know-project-head', sorts: ['project'] },
+  { id: 'know-recalls-head', sorts: ['most', 'least'] },
+  { id: 'know-last-head', sorts: ['last', 'newest'] },
+]
+function drawKnowledgeHead() {
+  const sort = knowledgeView.filter.sort
+  for (const column of KNOW_COLUMNS) {
+    const head = byId(column.id)
+    const label = column.id === 'know-item-head' ? itemHead(knowledgeView.kind) : (head.dataset.label ?? head.textContent ?? '')
+    head.dataset.label = label
+    const at = column.sorts.indexOf(sort)
+    const on = at >= 0 && !(column.id === 'know-last-head' && sort === 'newest')
+    head.setAttribute('aria-sort', on ? (at === 0 ? 'ascending' : 'descending') : 'none')
+    const button = el('button', on ? `${label} ${at === 0 ? '▲' : '▼'}` : label, 'th-btn')
     button.type = 'button'
-    button.setAttribute('aria-pressed', String(topic === picked))
-    button.append(el('span', topic), el('span', String(count), 'n'))
     button.addEventListener('click', () => {
-      knowledgeView.filter.topic = picked === topic ? '' : topic
-      drawKnowledgeTopics(data)
+      knowledgeView.filter.sort = at < 0 ? column.sorts[0]! : at + 1 < column.sorts.length ? column.sorts[at + 1]! : 'newest'
+      knowledgeUi.expanded = ''
+      drawKnowledgeHead()
       drawKnowledgeRows()
     })
-    return button
+    head.replaceChildren(button)
   }
-  const shown = topics.slice(0, 7)
-  // A topic picked from further down stays visible.
-  if (picked !== '' && !shown.some(([topic]) => topic === picked)) {
-    const at = topics.find(([topic]) => topic === picked)
-    if (at) shown.push(at)
-  }
-  box.replaceChildren(
-    el('span', 'Top topics', 'facet-label'),
-    ...shown.map(([topic, count]) => chip(topic, count)),
-    ...(topics.length > shown.length ? [el('span', `+ ${topics.length - shown.length} more (use Find)`, 'muted small')] : []),
-  )
 }
 
 /** The Project › topic / Flat control. */
 function drawKnowledgeGroup() {
   const choices: [KnowledgeGroup, string][] = [
-    ['project', 'Project › topic'],
+    ['project', 'By project'],
     ['flat', 'Flat'],
   ]
   byId('know-group').replaceChildren(
@@ -1579,9 +1582,8 @@ export function drawKnowledge() {
   if (filter.owner !== '' && !present.includes(filter.owner)) filter.owner = ''
   ownerSelect.replaceChildren(Object.assign(el('option', 'All projects'), { value: '' }), ...present.map(owner => Object.assign(el('option', ownerName(owner)), { value: owner, title: owner })))
   ownerSelect.value = filter.owner
-  byId<HTMLSelectElement>('know-sort').value = filter.sort
   byId<HTMLInputElement>('know-find').value = filter.text
-  byId('know-item-head').textContent = itemHead(knowledgeView.kind)
+  drawKnowledgeHead()
   byId('know-status-head').hidden = !hasStatus(knowledgeView.kind)
   drawKnowledgeGroup()
   drawKnowledgeTopics(data)
@@ -2447,9 +2449,10 @@ export function wireKnowledgeHealth() {
     knowledgeView.filter.owner = byId<HTMLSelectElement>('know-owner').value
     drawKnowledge()
   })
-  byId('know-sort').addEventListener('change', () => {
-    knowledgeView.filter.sort = byId<HTMLSelectElement>('know-sort').value as KnowledgeSort
-    drawKnowledge()
+  byId('know-topic').addEventListener('change', () => {
+    knowledgeView.filter.topic = byId<HTMLSelectElement>('know-topic').value
+    knowledgeUi.expanded = ''
+    drawKnowledgeRows()
   })
   byId('know-find').addEventListener('input', () => {
     knowledgeView.filter.text = byId<HTMLInputElement>('know-find').value
@@ -3227,7 +3230,7 @@ const HELP: Record<View, string[]> = {
   memories: ['Every memory in the store. Filter by text, project, reach or kind; press a column to sort.', 'Tick rows to retire, restore, pin or tag many at once. Retire is reversible; Forget is not.'],
   activity: ['What the apps did with the store: saves, recalls, retires and forgets, newest first.', 'Press a row to see its detail; pause keeps the list still while you read.'],
   search: ['Search the store the way an agent would, and see the score of each hit.'],
-  knowledge: ['What the store holds, grouped by tag and project.'],
+  knowledge: ['What the store holds, grouped by tag and project.', 'Source recalls: how many times the memory an item came from was recalled; the bar is scaled to the most in the list. Last used turns amber after 30 days. An instruction is active or retired; a relation shows its confidence as five pips.'],
   review: ['Memories worth a second look: unused, old or similar. Retire hides one from recall and can be undone.'],
   health: ['How big the store is, what the engine reports and what needs attention.'],
   vocabulary: ['The tags in use and how often. Tags help recall find the right memory.', 'A tag used by 3 memories joins the vocabulary on its own. Count as keeps the old spelling as an alias; nothing is retagged by hand.'],

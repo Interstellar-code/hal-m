@@ -37,6 +37,13 @@ const SEED: { owner: string; content: string; kind: string; scope: 'global' | 's
   { owner: 'client-sites', content: 'Client sites run on a shared host; deploys go through the staging branch.', kind: 'reference', scope: 'session', tags: ['deploy', 'staging'] },
 ]
 
+const KNOWLEDGE: Record<string, Record<string, unknown>> = {
+  'The dashboard keeps the teal brand colour; only grays and radii are tidied.': { facts: ['Dashboard tokens are CSS custom properties with light-dark pairs.'], preferences: ['Keep the teal brand colour.'], instructions: ['Tidy only grays and radii.'], timelines: [], kg: [] },
+  'The live server is on Tailscale and is never touched from agents.': { facts: ['The live server is on Tailscale and is never touched from agents.'], preferences: [], instructions: [], timelines: ['Server moved to Tailscale on 2026-10-02'], kg: [{ subject: 'HAL-M', predicate: 'runs on', object: 'Tailscale' }] },
+  'The SAP client prefers ABAP RAP over classic BAPI wrappers for new work.': { facts: ['SAP client prefers ABAP RAP over BAPI wrappers.'], preferences: [], instructions: [], timelines: [], kg: [] },
+  'Client sites run on a shared host; deploys go through the staging branch.': { facts: ['Client sites deploy through the staging branch.'], preferences: [], instructions: [], timelines: [], kg: [] },
+}
+
 function browserPath(): string | undefined {
   const named = process.env.HALM_SMOKE_CHROMIUM
   if (named) return named
@@ -81,7 +88,14 @@ try {
   mkdirSync(OUT, { recursive: true })
   for (const item of SEED) {
     const replies = await engineCall(CLI, store, item.owner, [toolCall(1, 'mnemopi_remember', { content: item.content, metadata: { tags: item.tags }, source: 'imported', scope: item.scope, memory_type: item.kind })])
-    if (body(replies.get(1)) === null) throw new Error(`could not seed a memory: ${JSON.stringify(replies.get(1))}`)
+    const made = body(replies.get(1)) as { memory_id?: string } | null
+    if (made === null) throw new Error(`could not seed a memory: ${JSON.stringify(replies.get(1))}`)
+    // Knowledge mined from the memory, so the Knowledge tab has items (a prompt gives the hash the store call needs).
+    const mined = KNOWLEDGE[item.content]
+    if (mined && made.memory_id) {
+      const prompt = body((await engineCall(CLI, store, item.owner, [toolCall(2, 'mnemopi_knowledge_prompt', { memory_id: made.memory_id })])).get(2)) as { sha256: string }
+      await engineCall(CLI, store, item.owner, [toolCall(3, 'mnemopi_knowledge_store', { memory_id: made.memory_id, reply: JSON.stringify(mined), sha256: prompt.sha256 })])
+    }
   }
   // A tag vocabulary, so the Vocabulary tab has something to draw (tags used twice are admitted, the rest wait).
   Bun.spawnSync([process.execPath, join(ROOT, 'bin/vocab.ts'), '--root', root, '--store', store, 'init'], { env: { ...(process.env as Record<string, string>), ...isolatedEnv('ui-smoke') } })

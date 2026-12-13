@@ -1497,12 +1497,8 @@ kbd { display: inline-block; min-width: 18px; padding: 0 5px; border: 1px solid 
 .know-bar { justify-content: flex-start; margin: 0; padding: var(--space-3); gap: var(--space-2); }
 .know-find { flex: 1 1 260px; }
 .know-state .n { color: var(--muted); font-weight: 400; }
-.know-topics { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.know-topics .facet-label { margin-right: var(--space-1); }
-.know-topics .chip-btn.facet { min-height: 28px; padding: 0 10px; }
 .know-card { display: flex; flex-direction: column; }
 .know-card .table { border-bottom: 0; }
-.kt-grouped td.k-topic, .kt-grouped td.k-project, .kt-grouped th#know-topic-head, .kt-grouped th#know-project-head { display: none; }
 tr.grp td { padding: 10px var(--space-4); background: var(--surface-2); border-bottom: 1px solid var(--line-soft); }
 tr.grp { cursor: pointer; }
 tr.grp:hover td { background: var(--hover-2); }
@@ -1511,13 +1507,10 @@ tr.grp td { display: table-cell; }
 .grp-left { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .grp-right { float: right; line-height: 28px; }
 .grp-n { font-size: var(--fs-meta); font-weight: 600; }
-.grp-topics { max-width: 520px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .grp-fold { display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--radius-1); background: transparent; color: var(--muted); cursor: pointer; }
 .grp-fold::before { content: ''; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); margin-top: -3px; }
 .grp-fold[aria-expanded='false']::before { transform: rotate(-45deg); margin-top: 0; margin-left: -3px; }
 .grp-fold:hover { background: var(--fill-2); color: var(--text); }
-tr.topic td { padding: 6px var(--space-4) 6px 48px; border-bottom: 1px solid var(--line-soft); font-size: var(--fs-meta); }
-.topic-name { font-weight: 700; color: var(--text); }
 tr.row.is-open { box-shadow: inset 3px 0 0 var(--accent); background: var(--hover); }
 tr.exp td { padding: 0 var(--space-4) var(--space-3); background: var(--hover); border-bottom: 1px solid var(--line-soft); box-shadow: inset 3px 0 0 var(--accent); }
 .src { display: flex; gap: var(--space-4); align-items: flex-start; padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-2); background: var(--surface); }
@@ -1890,6 +1883,45 @@ tr.exp td { padding: 0 var(--space-4) var(--space-3); background: var(--hover); 
 .storage-table .st-empty { color: var(--amber-ink); }
 .storage-table .st-design { color: var(--muted); }
 .storage-none { margin: 0; padding: 20px; text-align: center; }
+
+/* ---- Knowledge (the approved mockup) ---- */
+.know-body .kpis { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.know-body .kpi { padding: 12px; gap: 0; border-radius: 12px; }
+.know-body .kpi-label { font-size: 12px; font-weight: 400; letter-spacing: 0; text-transform: none; }
+.know-body .kpi-n { font-size: 24px; line-height: 32px; font-weight: 600; }
+.know-body .kpi-words, .know-body .kpi-help { font-size: 12px; line-height: 20px; }
+.know-body .kpi.is-warn { border-color: var(--notice-line); background: var(--notice-bg); }
+.know-body .kpi.is-warn .kpi-n { color: var(--text); }
+.know-tabline { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 8px 16px; border: 0; }
+.know-tabs { gap: 4px; padding: 4px; border-radius: 8px; background: var(--fill); flex-wrap: nowrap; }
+.know-tab { min-height: 28px; margin: 0; padding: 0 10px; border: 1px solid transparent; border-radius: 6px; font-size: 13px; }
+.know-tab[aria-pressed='true'] { border-color: var(--ctl); background: var(--surface); color: var(--text); font-weight: 600; }
+.know-tab .lg-dot, .know-tab .kg { display: none; }
+.know-tab-n, .know-tab[aria-pressed='true'] .know-tab-n { padding: 0; background: none; color: var(--muted); font-size: 12px; font-weight: 400; }
+.know-tabkeys { padding: 0; }
+.know-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 8px 12px; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; }
+.know-find { position: relative; display: block; flex: none; }
+.know-find-input { width: 240px; padding: 0 36px 0 12px; }
+.know-find kbd { position: absolute; right: 8px; top: 8px; padding: 0 5px; border: 1px solid var(--line); border-radius: 4px; font-family: var(--mono); font-size: 11px; line-height: 18px; color: var(--muted); }
+.know-bar .input { height: 36px; min-height: 36px; font-size: 14px; }
+.know-group-label { font-size: 12px; color: var(--muted); }
+.know-state { margin-left: auto; }
+.know-card { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow: hidden; }
+.know-card .table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.know-card thead th { position: sticky; top: 0; z-index: 1; padding: 8px 12px; background: var(--surface); border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12px; font-weight: 400; letter-spacing: 0; text-transform: none; text-align: left; }
+.know-card .th-btn { padding: 4px; }
+.know-card tbody td { padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.know-card td.k-text { font-size: 14px; line-height: 20px; }
+.know-card td.k-topic { color: var(--muted); }
+.know-card td.k-from { font-size: 12px; }
+.know-card td.k-from .link { font-family: inherit; font-size: 12px; }
+.know-card td.k-last.is-stale { color: var(--amber-ink); }
+tr.grp td { padding: 0; background: var(--fill); border-bottom: 1px solid var(--line); }
+.grp-left { display: flex; align-items: center; gap: 6px; padding: 6px 12px; font-size: 13px; font-weight: 600; }
+.grp-n { font-weight: 400; color: var(--muted); font-size: 13px; }
+.grp-right { display: none; }
+.grp-fold { width: 18px; height: 18px; }
+.mem-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
 
 /* ---- Search: the entity card (0.28.1) ---- */
 .entity-card { margin: 0 0 12px; padding: 14px 16px; border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 12px; background: var(--surface); }
