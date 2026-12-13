@@ -288,9 +288,9 @@ describe('the MCP connection card', () => {
 })
 
 describe('the page wiring', () => {
-  test('index.html has the sign-in card, the Sign out button and the MCP box, all hidden at first', () => {
+  test('index.html has the sign-in card, and the Sign out button, hidden at first', () => {
     const html = readFileSync(join(ROOT, 'ui', 'index.html'), 'utf8')
-    for (const id of ['signin', 'signout', 'settings-mcp']) expect(html).toMatch(new RegExp(`id="${id}"[^>]*\\bhidden\\b`))
+    for (const id of ['signin', 'signout']) expect(html).toMatch(new RegExp(`id="${id}"[^>]*\\bhidden\\b`))
     for (const id of ['signin-form', 'signin-password', 'signin-submit', 'signin-error']) expect(html).toContain(`id="${id}"`)
     expect(html).toMatch(/id="signin-password"[^>]*type="password"/)
   })

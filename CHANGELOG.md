@@ -9,6 +9,7 @@ Newest first. Each release is tagged `vX.Y.Z` on GitHub; the README, the pages i
 3. The dashboard serves its own Inter font (`font-src 'self'`), form controls get a 3:1 border, Memories gets Load more, clickable column sorts, row checkboxes and a bulk bar, the memory popup gets Retire and Restore, every page gets a Help button, and closing a form with unsaved text asks first.
 4. Settings shows one section at a time (the left list switches), and a section with changed values offers Default settings, which puts just those back in one write. Activity filters are two drop-downs, Action and Source (Source includes Other apps). Search filters are three combinable drop-downs (Project, Kind, Matched by). Page titles match the tabs, saved or failed messages can be dismissed, and `bun run smoke:ui` also exercises the Search filters and a bulk Pin.
 5. `docker/unraid/deploy-hal-m.sh` keeps Tailscale Funnel on when the Unraid template says `funnel`; before, a release deploy left the server tailnet-only.
+6. The dashboard shell and Settings page now follow the approved mockups: a lighter top bar, a round "i" help button beside each page title, and Settings as tabs (Saving, Recall, Storage, Map, Tools, MCP connection, Plugin and browser) of collapsible sections with sliders, switches, chips, a filter, quick modes, staged edits, a sticky Save bar, a pending-changes list and Reset tab / Reset all.
 
 ## 0.40.0 (upstream engine ports, an admin skill, rules for every agent)
 

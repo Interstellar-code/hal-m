@@ -254,6 +254,7 @@ describe('the page when the server stops', () => {
     append() {},
     focus() {},
     querySelectorAll: () => [],
+    querySelector: () => null,
     setAttribute() {},
     removeAttribute() {},
     classList: { add() {}, remove() {}, toggle() {} },
