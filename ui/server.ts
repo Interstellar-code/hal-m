@@ -2918,6 +2918,80 @@ async function restoreMemory(views: Views, text: string): Promise<Answer> {
   return { status: 502, body: { error: `${ENGINE_FAILED} Nothing was restored.` } }
 }
 
+// ---- Bulk memory actions (the Memories table's bulk bar) ----
+
+/** The most memories one bulk call may name; a larger selection is sent in several calls. */
+export const BULK_MAX_IDS = 200
+const BULK_ACTIONS = ['retire', 'restore', 'pin', 'unpin', 'add_tag', 'forget'] as const
+type BulkAction = (typeof BULK_ACTIONS)[number]
+export type BulkResult = { id: string; ok: boolean; status: number; error?: string }
+
+/**
+ * POST /api/memory/bulk {ids, action, tag?, confirm?}: one action on up to BULK_MAX_IDS memories, one at a time through
+ * the same handlers as the single-memory routes (so every check, the one-write-at-a-time lock and the activity log line
+ * of each are the single route's own). The answer is always 200 with one result per id: some may fail (already not live,
+ * gone, a tag the vocabulary refuses) while others succeed. `forget` needs confirm: true and cannot be undone; `add_tag`
+ * keeps each memory's own tags and adds `tag`, and says so when the tag could not be added (not allowed, or too many).
+ * Only a malformed request is a 400.
+ */
+async function bulkMemories(views: Views, text: string): Promise<Answer> {
+  const body = plainBody(text, ['ids', 'action', 'tag', 'confirm'])
+  if (typeof body === 'string') return { status: 400, body: { error: body } }
+  const action = body.action as BulkAction
+  if (typeof body.action !== 'string' || !BULK_ACTIONS.includes(action)) return { status: 400, body: { error: `action must be one of ${BULK_ACTIONS.join(', ')}` } }
+  const given = body.ids
+  if (!Array.isArray(given) || given.length === 0 || !given.every(isMemoryId)) return { status: 400, body: { error: 'ids must be a non-empty list of memory ids' } }
+  const ids = [...new Set(given as string[])]
+  if (ids.length > BULK_MAX_IDS) return { status: 400, body: { error: `at most ${BULK_MAX_IDS} memories at a time` } }
+  if (action === 'forget' && body.confirm !== true) return { status: 400, body: { error: 'forget cannot be undone: send confirm: true' } }
+  const tag = body.tag
+  if (action === 'add_tag' && (typeof tag !== 'string' || tag.trim() === '' || tag.length > 200)) return { status: 400, body: { error: 'tag must be 1 to 200 characters' } }
+  views.store.db ??= openStore(views.config.store)
+  const tagsNow = (id: string) => {
+    const row = views.store.db?.query('SELECT metadata_json FROM working_memory WHERE id = ?').get(id) as { metadata_json: string | null } | null | undefined
+    return row === null || row === undefined ? null : tagsOf(parseMetadata(row.metadata_json))
+  }
+  const one = async (id: string): Promise<Answer> => {
+    switch (action) {
+      case 'retire':
+        return retireMemory(views, JSON.stringify({ memory_id: id }))
+      case 'restore':
+        return restoreMemory(views, JSON.stringify({ memory_id: id }))
+      case 'pin':
+      case 'unpin':
+        return updateMemory(views, JSON.stringify({ memory_id: id, pinned: action === 'pin' }))
+      case 'forget':
+        return forget(views, JSON.stringify({ memory_id: id }))
+      case 'add_tag': {
+        const wanted = (tag as string).trim().toLowerCase()
+        const before = tagsNow(id)
+        if (before === null) return { status: 404, body: { error: 'That memory is gone; nothing was changed.' } }
+        if (before.some(t => t.toLowerCase() === wanted)) return { status: 200, body: { status: 'unchanged' } }
+        const answer = await updateMemory(views, JSON.stringify({ memory_id: id, tags: [...before, wanted] }))
+        if (answer.status !== 200) return answer
+        // The server cleans tags (the vocabulary, the most per memory): say so when this one did not stay.
+        const after = tagsNow(id) ?? []
+        if (!after.some(t => t.toLowerCase() === wanted)) return { status: 409, body: { error: `The tag "${wanted}" was not added: it is not allowed here, or the memory already has the most tags.` } }
+        return answer
+      }
+    }
+  }
+  const results: BulkResult[] = []
+  for (const id of ids) {
+    let answer: Answer
+    try {
+      answer = await one(id)
+    } catch (error) {
+      answer = { status: 500, body: { error: preview((error as Error).message) } }
+    }
+    const reply = answer.body as { error?: unknown } | null
+    const ok = answer.status >= 200 && answer.status < 300
+    results.push({ id, ok, status: answer.status, ...(ok ? {} : { error: typeof reply?.error === 'string' ? reply.error : `the server answered ${answer.status}` }) })
+  }
+  const done = results.filter(result => result.ok).length
+  return { status: 200, body: { action, requested: ids.length, done, failed: ids.length - done, results } }
+}
+
 // ---- The vocabulary (CRUDX.4): bin/vocab.ts is the one writer of <root>/vocabulary.json ----
 
 const NO_VOCABULARY = { status: 409, body: { error: `There is no tag vocabulary yet. Run /${commandName('tags')} first to make one.` } }
@@ -3259,6 +3333,11 @@ export async function startServer(config: Config, options: ServerOptions = {}): 
     if (path === '/api/memory/update') return post(request, updateMemory, MAX_WRITE_BODY_BYTES)
     if (path === '/api/memory/retire') return post(request, retireMemory)
     if (path === '/api/memory/restore') return post(request, restoreMemory)
+    // A bulk action runs one engine call per memory, longer than Bun's idle timeout: no timeout, as for the settings routes.
+    if (path === '/api/memory/bulk') {
+      server.timeout(request, 0)
+      return post(request, bulkMemories, MAX_WRITE_BODY_BYTES)
+    }
     if (path === '/api/vocabulary/admit') return post(request, vocabularyAdmit)
     if (path === '/api/vocabulary/alias') return post(request, vocabularyAlias)
     // These wait on the claude CLI (20 s) or a backup (120 s), longer than Bun's 10 s idle timeout,
