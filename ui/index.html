@@ -249,7 +249,8 @@
       <div class="mem-title">
         <h1 class="title-left">Memories</h1>
         <span id="mem-counts" class="mem-counts"></span>
-        <button id="mem-new" type="button" class="btn primary push-right">New memory <kbd>N</kbd></button>
+        <div id="mem-state" class="segmented mem-state push-right" role="group" aria-label="Show"></div>
+        <button id="mem-new" type="button" class="btn primary">New memory <kbd>N</kbd></button>
       </div>
       <div class="mem-card">
         <div class="mem-bar">
@@ -263,7 +264,7 @@
           <label class="field-inline"><span class="sr-only">Project</span>
             <select id="mem-owner" class="input"><option value="">All projects</option></select>
           </label>
-          <label class="field-inline"><span class="sr-only">Sort</span>
+          <label class="field-inline" hidden><span class="sr-only">Sort</span>
             <select id="mem-sort" class="input">
               <option value="newest">Newest first</option>
               <option value="recalled">Most recalled</option>
@@ -278,13 +279,11 @@
               <option value="col:kind:asc">Kind, A to Z</option>
             </select>
           </label>
-          <div id="mem-state" class="segmented mem-state" role="group" aria-label="Show"></div>
-        </div>
-        <div id="mem-facets" class="mem-facets">
-          <span class="facet-label">Reach</span>
-          <div id="mem-reach" class="facet-chips" role="group" aria-label="Reach"></div>
-          <span class="facet-label">Kind</span>
-          <div id="mem-kind" class="facet-chips" role="group" aria-label="Kind"></div>
+          <div id="mem-facets" class="mem-facets">
+            <div id="mem-reach" class="facet-sel"></div>
+            <div id="mem-kind" class="facet-sel"></div>
+          </div>
+          <label class="rv-new mem-never"><input id="mem-never" type="checkbox"> <span>Never recalled</span></label>
         </div>
         <div id="mem-bulk" class="mem-bulk" hidden>
           <span id="mem-bulk-count" class="strong"></span>

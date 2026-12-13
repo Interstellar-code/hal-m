@@ -2715,20 +2715,24 @@ const REACH_CHIPS: { reach: Reach; label: string }[] = [
   { reach: 'project', label: 'Project only' },
 ]
 
-/** One counted filter chip: pressed while it filters; a chip with 0 is disabled unless it is the one on. */
-function facetChip(label: string | HTMLElement, count: number, on: boolean, pick: () => void, className: string) {
-  const chip = el('button', undefined, `chip-btn facet ${className}`)
-  chip.type = 'button'
-  chip.setAttribute('aria-pressed', String(on))
-  if (typeof label === 'string') chip.append(el('span', label))
-  else chip.append(label)
-  chip.append(el('span', String(count), 'n'))
-  chip.disabled = count === 0 && !on
-  chip.addEventListener('click', pick)
-  return chip
+/** One counted filter drop-down: "Any …" first, then each value with the count the server took under the other filters. */
+function facetSelect(name: string, any: string, options: { value: string; label: string }[], current: string, pick: (value: string) => void) {
+  const select = el('select', undefined, 'input')
+  select.setAttribute('aria-label', name)
+  const first = el('option', any)
+  first.value = ''
+  select.append(first)
+  for (const item of options) {
+    const option = el('option', item.label)
+    option.value = item.value
+    select.append(option)
+  }
+  select.value = current
+  select.addEventListener('change', () => pick(select.value))
+  return select
 }
 
-/** The reach and kind chips, with the counts the server took under the other filters. */
+/** The reach and kind drop-downs, with the counts the server took under the other filters. */
 export function drawFacets() {
   const reachBox = byId('mem-reach')
   const kindBox = byId('mem-kind')
@@ -2739,26 +2743,20 @@ export function drawFacets() {
     kindBox.replaceChildren()
     return
   }
+  const total = Object.values(facets.reach).reduce((sum, n) => sum + n, 0)
   reachBox.replaceChildren(
-    ...REACH_CHIPS.map(({ reach, label }) =>
-      facetChip(label, facets.reach[reach] ?? 0, memories.reach === reach, () => {
-        memories.reach = memories.reach === reach ? '' : reach
-        void loadMemories()
-      }, `r-${reach}`),
-    ),
+    facetSelect('Reach', `Any reach (${total})`, REACH_CHIPS.map(({ reach, label }) => ({ value: reach, label: `${label} (${facets.reach[reach] ?? 0})` })), memories.reach, value => {
+      memories.reach = value as Reach | ''
+      void loadMemories()
+    }),
   )
   const kinds = Object.entries(facets.kind).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-  // The picked kind keeps its chip when another filter leaves it no rows.
+  // The picked kind keeps its option when another filter leaves it no rows.
   if (memories.kind && !kinds.some(([kind]) => kind === memories.kind)) kinds.push([memories.kind, 0])
   kindBox.replaceChildren(
-    ...kinds.map(([kind, count]) => {
-      const chip = facetChip(kindGlyph(kind), count, memories.kind === kind, () => {
-        memories.kind = memories.kind === kind ? '' : kind
-        void loadMemories()
-      }, 'kind-chip')
-      chip.title = `${kind}: ${count}`
-      chip.setAttribute('aria-label', `${kind}, ${count}`)
-      return chip
+    facetSelect('Kind', `Any kind (${kinds.reduce((sum, [, n]) => sum + n, 0)})`, kinds.map(([kind, count]) => ({ value: kind, label: `${kind} (${count})` })), memories.kind, value => {
+      memories.kind = value
+      void loadMemories()
     }),
   )
 }
@@ -2826,19 +2824,9 @@ export function drawRows() {
   markSelected()
 }
 
-/** The title's counts for the rows loaded: live, not live, global (every project), shared, and how many projects. */
+/** The title's counts for the rows loaded: how many are shown, live and not live. */
 function drawCounts(live: number, gone: number) {
-  const box = byId('mem-counts')
-  const all = memories.rows.filter(memory => reachOf(memory) === 'all').length
-  const shared = memories.rows.filter(memory => reachOf(memory) === 'shared').length
-  const projects = new Set(memories.rows.map(memory => memory.owner)).size
-  const part = (text: string, className = '') => el('span', text, className)
-  const dot = () => el('span', ' · ', 'muted')
-  box.replaceChildren(
-    part(`${live} live`, 'strong'), dot(), part(`${gone} not live`, 'muted'), dot(),
-    part(`${all} for every project`, 'r-all-text'), dot(), part(`${shared} shared`, 'r-shared-text'), dot(),
-    part(`${projects} ${projects === 1 ? 'project' : 'projects'}`, 'muted'),
-  )
+  byId('mem-counts').textContent = `${visibleRows().length} shown of ${live} live · ${gone} not live`
 }
 
 /** With no rows: what is filtering, and buttons that clear it. */
@@ -3130,6 +3118,7 @@ async function matchingIds(): Promise<string[]> {
 /** Column headers sort the table: a press sorts by the column, a second press flips the direction. */
 function drawSortHeads() {
   const [kind, column, dir] = byId<HTMLSelectElement>('mem-sort').value.split(':')
+  byId<HTMLInputElement>('mem-never').checked = byId<HTMLSelectElement>('mem-sort').value === 'never'
   for (const th of byId('mem-head').querySelectorAll<HTMLElement>('th[data-col]')) {
     const on = kind === 'col' && th.dataset.col === column
     th.setAttribute('aria-sort', on ? (dir === 'asc' ? 'ascending' : 'descending') : 'none')
@@ -3239,6 +3228,11 @@ function wireMemories() {
   wireBulk()
   byId('mem-owner').addEventListener('change', () => void loadMemories())
   byId('mem-sort').addEventListener('change', () => void loadMemories())
+  byId<HTMLInputElement>('mem-never').addEventListener('change', event => {
+    byId<HTMLSelectElement>('mem-sort').value = (event.target as HTMLInputElement).checked ? 'never' : 'newest'
+    drawSortHeads()
+    void loadMemories()
+  })
   byId('mem-tag').addEventListener('click', () => setTagFilter(''))
   byId('mem-filter').addEventListener('input', () => {
     if (memories.timer) clearTimeout(memories.timer)
