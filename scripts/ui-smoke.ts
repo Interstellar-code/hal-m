@@ -146,6 +146,28 @@ try {
       await page.waitForSelector('#search-results > *', { timeout: 15_000 })
       await page.screenshot({ path: join(OUT, `search-results-${scheme}.png`) })
       pass(where)
+
+      // The facet drop-downs narrow the hits; clearing brings them back.
+      where = `${scheme}: search facets`
+      const before = await page.locator('#search-results > li.hit').count()
+      await page.selectOption('#search-facets select[aria-label="Kind"]', { index: 1 })
+      const narrowed = await page.locator('#search-results > li.hit').count()
+      if (narrowed === 0 || narrowed > before) fail(`${where}: a kind filter left ${narrowed} of ${before} hits`)
+      else pass(where)
+
+      // Bulk: tick a row, Pin it; the message shows and its dismiss button hides it.
+      where = `${scheme}: bulk pin and dismiss`
+      await page.click('#tabs button.tab[data-view="memories"]')
+      await page.waitForSelector('#mem-rows tr.row')
+      await page.locator('#mem-rows tr.row .mem-check').first().check()
+      await page.click('#mem-bulk button[data-bulk="pin"]')
+      await page.waitForSelector('#status-dismiss:not([hidden])')
+      const said = (await page.textContent('#status')) ?? ''
+      if (!/Pinned 1/.test(said)) fail(`${where}: the message said "${said}"`)
+      await page.screenshot({ path: join(OUT, `memories-bulk-${scheme}.png`) })
+      await page.click('#status-dismiss')
+      if (await page.locator('#status').isVisible()) fail(`${where}: the message was not dismissed`)
+      else pass(where)
       await context.close()
     }
   } finally {
