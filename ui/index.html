@@ -417,21 +417,13 @@
           <p id="search-note" class="rhead-text small" role="status" hidden></p>
           <div id="search-sort" class="segmented sm" role="group" aria-label="Sort results"></div>
         </div>
+        <div id="search-facets" class="sq-facets" role="group" aria-label="Filter the results" hidden></div>
         <div id="search-state" class="st-wrap"></div>
         <section id="search-entity" class="entity-card" aria-label="What memory knows about it" hidden></section>
         <ol id="search-results" class="hits sr-hits"></ol>
         <button id="search-more" type="button" class="btn" hidden>Show more</button>
       </section>
       <aside id="search-aside" class="sr-aside" aria-label="Where the results come from" hidden>
-        <div class="sr-box">
-          <h2 class="sr-h">Where the results come from</h2>
-          <div id="search-facet-owner" class="sr-owners"></div>
-          <h2 class="sr-h">By kind</h2>
-          <div id="search-facet-kind" class="chips"></div>
-          <h2 class="sr-h">How they matched</h2>
-          <div id="search-facet-matched" class="chips"></div>
-          <button id="search-facet-clear" type="button" class="link small" hidden>Clear filter</button>
-        </div>
         <div class="sr-box">
           <h2 class="sr-h">Reading the score</h2>
           <p class="small muted">The ring is the engine's score (0 to 1). <mark>Marked</mark> words matched the query; "meaning" hits share no word with it. Below 0.50 is a weak match that Claude still receives.</p>

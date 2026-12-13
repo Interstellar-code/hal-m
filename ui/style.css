@@ -1999,3 +1999,5 @@ textarea.mcp-text { height: auto; padding: 8px 10px; white-space: pre; overflow-
 .set-rail-item[aria-pressed='true'] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .set-defaults { margin: 0 0 var(--space-2); }
 .set-defaults-confirm { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); }
+.sq-facets { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.sq-facets[hidden] { display: none; }
