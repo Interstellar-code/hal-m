@@ -2,6 +2,12 @@
 
 Newest first. Each release is tagged `vX.Y.Z` on GitHub; the README, the pages in `docs/` and DESIGN.md describe the contracts.
 
+## Unreleased (dashboard redesign wiring, draft PR #121, not merged)
+
+1. `bun run smoke:ui` opens all nine tabs in light and dark in a real browser against a temporary store and fails on any console error or failed request.
+2. `GET /api/memories` takes `offset`, `state`, and column sorts with `dir`, and answers `hasMore` and state counts. New `POST /api/memory/bulk` (retire, restore, pin, unpin, add_tag, forget) and `POST /api/settings/batch` (one atomic config write); reset takes a list of ids.
+3. The dashboard serves its own Inter font (`font-src 'self'`), form controls get a 3:1 border, Memories gets Load more, clickable column sorts, row checkboxes and a bulk bar, the memory popup gets Retire and Restore, every page gets a Help button, and closing a form with unsaved text asks first.
+
 ## Unreleased
 
 1. New `hal-m-admin` skill (`skills/hal-m-admin/`), installed with the plugin. It teaches an agent the existing upkeep scripts and slash commands, with a read-first, confirm-before-changing rule set. It carries two scripts, `scripts/embed.ts` (the `/hal-m-embed` work) and `scripts/tags.ts` (list, save and apply tags the agent proposes, with the same checks and backup as `/hal-m-tags apply`), so an agent can run those two itself; each refuses to write without `--confirm`. It adds no MCP tool, no hook and no change to the slash commands; `tests/bun/admin-skill.spec.ts` checks its frontmatter and that every script and command it names exists.
