@@ -334,14 +334,15 @@
       <div class="tile t-failed"><div class="tile-label"><span class="act-dot c-forget"></span>Failed calls</div><div id="tile-failed" class="tile-value">0</div><div class="tile-note muted small"><span id="tile-failed-note"></span> <button id="tile-failed-show" type="button" class="link" hidden>show ↓</button></div></div>
     </div>
     <div class="act-hours-box">
-      <div class="act-hours-head muted small"><span>Today by hour · stacked by action</span><span id="act-hours-note">Click an hour to jump to it.</span></div>
+      <div class="act-hours-head muted small"><span>Today by hour · <span class="act-key"><span class="act-dot c-recall"></span>Recall</span> <span class="act-key"><span class="act-dot c-other"></span>Other actions</span></span><span id="act-hours-note">Click an hour to jump to it.</span></div>
       <div id="act-hours" class="act-hours" role="group" aria-label="Today by hour"></div>
     </div>
+    <div class="feed-box">
     <div class="act-bar">
-      <label class="field-inline"><span class="sr-only">Action</span>
+      <label class="field-inline"><span class="act-lbl">Action</span>
         <select id="act-action" class="input" title="Show one kind of action"></select>
       </label>
-      <label class="field-inline"><span class="sr-only">Source</span>
+      <label class="field-inline"><span class="act-lbl">Source</span>
         <select id="act-app" class="input" title="Show one app, or every app but Claude Code and the dashboard">
           <option value="all">All sources</option>
           <option value="Claude Code">Claude Code</option>
@@ -351,14 +352,13 @@
           <option value="__other">Other apps</option>
         </select>
       </label>
-      <label class="field-inline"><span class="sr-only">Project</span>
+      <label class="field-inline"><span class="act-lbl">Project</span>
         <select id="act-project" class="input"><option value="">All projects</option></select>
       </label>
       <label class="switch push-right"><input id="act-bursts" type="checkbox" checked> <span>Group bursts</span></label>
       <button id="act-session" type="button" class="chip-btn session-banner" aria-label="Clear session filter" hidden></button>
       <button id="act-hide" type="button" class="chip-btn session-banner" hidden></button>
     </div>
-    <div class="feed-box">
       <div class="feed-head">
         <span>Time</span><span>Action</span><span>Source</span><span>Project</span><span>What</span><span>Result</span>
       </div>

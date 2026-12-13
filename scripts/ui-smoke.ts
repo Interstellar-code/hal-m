@@ -8,10 +8,11 @@
 //
 // The browser: Playwright's own when it is installed, else HALM_SMOKE_CHROMIUM (a path to a Chrome or Chromium binary),
 // else /opt/pw-browsers/chromium when that exists. This is a local tool for now; nothing in CI runs it.
-import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { chromium } from 'playwright-core'
 import type { ConsoleMessage, Page } from 'playwright-core'
+import { activityLine } from '../hooks/activity-log'
 import { body, engineCall, isolatedEnv, ROOT, tempDir, toolCall } from '../tests/bun/helpers'
 
 const CLI = join(ROOT, 'engine', 'src', 'cli.ts')
@@ -97,6 +98,22 @@ try {
       await engineCall(CLI, store, item.owner, [toolCall(3, 'mnemopi_knowledge_store', { memory_id: made.memory_id, reply: JSON.stringify(mined), sha256: prompt.sha256 })])
     }
   }
+  // An activity log with a few lines from today, so the Activity tab has a feed.
+  const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
+  const line = (minutes: number, fields: Record<string, unknown>) => activityLine({ t: ago(minutes), owner: 'hal-m', ok: true, ids: [], ...fields } as Parameters<typeof activityLine>[0])
+  writeFileSync(
+    join(temp.dir, 'activity.jsonl'),
+    `${[
+      line(4, { action: 'recall', origin: 'hook', text: 'design tokens', count: 3, client: 'claude-code' }),
+      line(4, { action: 'recall', origin: 'tool', text: 'settings tabs', count: 2, client: 'claude-code' }),
+      line(9, { action: 'remember', origin: 'tool', text: 'decision: default settings label', count: 1, client: 'claude-code' }),
+      line(22, { action: 'recall', origin: 'external', owner: 'client-sites', text: 'billing schema', count: 1, client: 'cursor' }),
+      line(35, { action: 'update', origin: 'ui', text: 'importance 0.7', count: 1 }),
+      line(48, { action: 'recall', origin: 'tool', owner: 'client-sites', text: 'deploy staging', ok: false, error: 'The engine did not answer within 30 s. Nothing was changed.', client: 'claude-code' }),
+      line(70, { action: 'retire', origin: 'ui', text: 'replaced by a newer one', count: 1 }),
+    ].join('\n')}\n`,
+    { mode: 0o600 },
+  )
   // A tag vocabulary, so the Vocabulary tab has something to draw (tags used twice are admitted, the rest wait).
   Bun.spawnSync([process.execPath, join(ROOT, 'bin/vocab.ts'), '--root', root, '--store', store, 'init'], { env: { ...(process.env as Record<string, string>), ...isolatedEnv('ui-smoke') } })
   server = Bun.spawn([process.execPath, SERVER], {
