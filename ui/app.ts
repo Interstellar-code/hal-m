@@ -3076,7 +3076,49 @@ async function matchingIds(): Promise<string[]> {
   return ids
 }
 
+/** Column headers sort the table: a press sorts by the column, a second press flips the direction. */
+function drawSortHeads() {
+  const [kind, column, dir] = byId<HTMLSelectElement>('mem-sort').value.split(':')
+  for (const th of byId('mem-head').querySelectorAll<HTMLElement>('th[data-col]')) {
+    const on = kind === 'col' && th.dataset.col === column
+    th.setAttribute('aria-sort', on ? (dir === 'asc' ? 'ascending' : 'descending') : 'none')
+    th.classList.toggle('sorted', on)
+  }
+}
+
+function wireSortHeads() {
+  const select = byId<HTMLSelectElement>('mem-sort')
+  for (const th of byId('mem-head').querySelectorAll<HTMLElement>('th[data-col]')) {
+    const column = th.dataset.col ?? ''
+    th.tabIndex = 0
+    th.classList.add('sortable')
+    const press = () => {
+      const [kind, now, dir] = select.value.split(':')
+      const next = kind === 'col' && now === column ? (dir === 'asc' ? 'desc' : 'asc') : column === 'text' || column === 'project' || column === 'kind' || column === 'reach' ? 'asc' : 'desc'
+      const value = `col:${column}:${next}`
+      if (![...select.options].some(option => option.value === value)) {
+        const option = el('option', `${column}, ${next}`)
+        option.value = value
+        select.append(option)
+      }
+      select.value = value
+      drawSortHeads()
+      void loadMemories()
+    }
+    th.addEventListener('click', press)
+    th.addEventListener('keydown', event => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault()
+        press()
+      }
+    })
+  }
+  select.addEventListener('change', drawSortHeads)
+  drawSortHeads()
+}
+
 function wireBulk() {
+  wireSortHeads()
   byId('mem-more').addEventListener('click', () => void loadMemories(true))
   byId('mem-bulk-clear').addEventListener('click', () => {
     memories.checked.clear()

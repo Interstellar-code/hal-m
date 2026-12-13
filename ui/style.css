@@ -1989,3 +1989,7 @@ textarea.mcp-text { height: auto; padding: 8px 10px; white-space: pre; overflow-
 .mem-bulk-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); margin-left: auto; }
 .mem-bulk-confirm { flex-basis: 100%; }
 .mem-check { margin: 0 var(--space-2) 0 0; vertical-align: middle; accent-color: var(--accent, currentColor); }
+.mem-table th.sortable { cursor: pointer; user-select: none; }
+.mem-table th.sorted { color: var(--text); }
+.mem-table th.sorted::after { content: ' ↓'; }
+.mem-table th.sorted[aria-sort="ascending"]::after { content: ' ↑'; }
