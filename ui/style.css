@@ -2176,3 +2176,42 @@ textarea.mcp-text { white-space: pre-wrap; resize: vertical; background: var(--f
 #review-box .mem-keys kbd { border: 0; background: none; padding: 0; box-shadow: none; font: inherit; }
 .rv-table .why-chips .why-chip.t-why { display: none; }
 .rv-table .col-project * { background: none; border: 0; box-shadow: none; padding: 0; border-radius: 0; font-weight: 400; color: var(--text); }
+
+/* Memories (the approved mockup): counts in words, the state switch beside New memory, three selects and a flat table. */
+.mem-title { align-items: center; }
+.mem-counts { color: var(--muted); font-size: 13px; }
+.mem-state .n { display: none; }
+.mem-facets { display: contents; }
+.mem-facets .facet-sel .input { min-height: 36px; }
+.mem-never { margin-left: auto; }
+.mem-table thead th { font-size: 12px; font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--muted); }
+.mem-find { flex: 0 1 300px; }
+.mem-cell .l2 .tag-list { display: inline-flex; gap: 0; }
+.mem-cell .l2 .tag { background: none; border: 0; padding: 0; border-radius: 0; font-size: 12px; color: var(--muted); line-height: 1.4; }
+.mem-cell .l2 .tag + .tag::before { content: '\00a0·\00a0'; }
+.mem-table td.nowrap .project.own { background: none; border: 0; padding: 0; font-weight: 400; color: var(--text); }
+.mem-table td.nowrap .project.own * { background-color: transparent; border-color: transparent; color: inherit; font-weight: 400; }
+
+/* The memory popup (the approved mockup): a centred modal, 640px wide, over a dim scrim. Replaces the bottom sheet and the side panel. */
+.sheet, .sheet.is-side {
+  left: 50%;
+  right: auto;
+  top: 32px;
+  bottom: auto;
+  width: 640px;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 64px);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  transform: translate(-50%, 0);
+  box-shadow: 0 0 0 100vmax var(--scrim);
+  transition: visibility 0.1s;
+}
+.sheet .sheet-grip, .sheet.is-side .sheet-grip { display: none; }
+.sheet .sheet-head, .sheet.is-side .sheet-head { padding: 16px 20px 12px; }
+.sheet .sheet-body, .sheet.is-side .sheet-body { padding: 16px 20px 20px; }
+.sheet .sheet-title { font-size: 18px; }
+.sheet .detail-body, .sheet.is-side .detail-body { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+.app:has(.sheet.is-open) .view:not(.map-view), .app:has(.sheet.is-side.is-open) .view:not(.map-view) { padding-bottom: 24px; padding-right: var(--space-5); }
+@media (prefers-reduced-motion: reduce) { .sheet, .sheet.is-side { transition: none; } }
+.sheet.is-open, .sheet.is-side.is-open { transform: translate(-50%, 0); }
