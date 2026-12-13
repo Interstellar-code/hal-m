@@ -158,11 +158,6 @@ class FakeNode {
   texts(): string[] {
     return this.children.flatMap(child => (child instanceof FakeNode ? child.texts() : [child.data]))
   }
-  // The filter chips of #act-filters.
-  chips: FakeNode[] = []
-  querySelectorAll(_selector: string) {
-    return this.chips
-  }
 }
 
 const iso = (n: number) => `2026-10-22T10:00:0${n}.000Z`
@@ -200,14 +195,9 @@ describe('ACT: the Activity list on real-shaped lines', () => {
   // A fresh page and fresh state for every test; only the document is faked.
   beforeEach(() => {
     els.clear()
-    for (const id of ['tile-recall', 'tile-remember', 'tile-update', 'tile-failed', 'act-list', 'act-app', 'act-session', 'act-filters', 'pause', 'live', 'live-text']) els.set(id, new FakeNode('x'))
+    for (const id of ['tile-recall', 'tile-remember', 'tile-update', 'tile-failed', 'act-list', 'act-app', 'act-session', 'act-action', 'pause', 'live', 'live-text']) els.set(id, new FakeNode('x'))
     els.set('act-older', new FakeNode('x'))
     els.get('act-session')!.hidden = true
-    els.get('act-filters')!.chips = ['all', 'recall', 'remember', 'update', 'forget', 'external'].map(name => {
-      const chip = new FakeNode('button')
-      chip.dataset.filter = name
-      return chip
-    })
     ;(globalThis as Record<string, unknown>).document = {
       createElement: (tag: string) => new FakeNode(tag),
       createTextNode: (data: string) => new FakeText(data),
@@ -228,7 +218,10 @@ describe('ACT: the Activity list on real-shaped lines', () => {
     els.get('act-app')!.value = name
     els.get('act-app')!.fire('change', { target: els.get('act-app') })
   }
-  const pickAction = (name: string) => els.get('act-filters')!.chips.find(chip => chip.dataset.filter === name)!.fire('click')
+  const pickAction = (name: string) => {
+    els.get('act-action')!.value = name
+    els.get('act-action')!.fire('change', { target: els.get('act-action') })
+  }
   const clickSession = (row: Fake) => row.all().find(e => e.tagName === 'button')!.fire('click')
 
   test('ACT.1.a2: Source shows the friendly label, then the raw origin; external names the app', () => {
@@ -368,7 +361,7 @@ describe('ACT: the Activity list on real-shaped lines', () => {
     app.feed.lines = [fake, LINES.uiRecall]
     app.drawFeed()
     expect((els.get('act-app')!.children as Fake[]).map(o => [o.value, o.textContent])).toEqual([
-      ['all', 'All'], ['Claude Code', 'Claude Code'], ['Codex', 'Codex'], ['Cursor', 'Cursor'], ['Dashboard', 'Dashboard'], ['ext:Dashboard', 'Dashboard (external)'],
+      ['all', 'All sources'], ['Claude Code', 'Claude Code'], ['Codex', 'Codex'], ['Cursor', 'Cursor'], ['Dashboard', 'Dashboard'], ['ext:Dashboard', 'Dashboard (external)'], ['__other', 'Other apps'],
     ])
     pickApp('Dashboard')
     expect(shownTimes()).toEqual([app.clock(LINES.uiRecall.t)])
@@ -388,17 +381,33 @@ describe('ACT: the Activity list on real-shaped lines', () => {
     expect(app.appOf({ owner: 'global' })).toBe('')
   })
 
-  test('review 2 / 5: the App drop-down\'s first entry reads All', () => {
+  test('review 2 / 5: the Source drop-down\'s first entry reads All sources', () => {
     app.drawFeed()
-    expect((els.get('act-app')!.children as Fake[])[0]!.textContent).toBe('All')
+    expect((els.get('act-app')!.children as Fake[])[0]!.textContent).toBe('All sources')
+  })
+
+  test('Source "Other apps" hides Claude Code and the dashboard; the Action drop-down shows counts and filters', () => {
+    app.drawFeed()
+    pickApp('__other')
+    const other = shownTimes()
+    expect(other.length).toBeGreaterThan(0)
+    expect(other.length).toBeLessThan(ALL.length)
+    for (const name of ['hookRecall', 'uiRecall'] as const) expect(other).not.toContain(app.clock(LINES[name].t))
+    pickApp('all')
+    const options = els.get('act-action')!.children as Fake[]
+    expect(options[0]!.textContent).toBe('All actions')
+    expect(options.map(o => o.value)).toEqual(['all', 'recall', 'remember', 'update', 'retire', 'forget', 'failed'])
+    expect(options[1]!.textContent).toMatch(/^Recall · \d+$/)
+    pickAction('remember')
+    expect(shownTimes().length).toBe(ALL.filter(line => line.action === 'remember').length)
   })
 
   test('ACT.2.a1: the App drop-down narrows the list, and its entries come from the lines seen', () => {
     app.drawFeed()
     expect(rows().length).toBe(ALL.length)
     const options = els.get('act-app')!.children as Fake[]
-    expect(options.map(o => o.value)).toEqual(['all', 'Claude Code', 'Codex', 'Cursor', 'Dashboard', 'ext:zed'])
-    expect(options.map(o => o.textContent)).toEqual(['All', 'Claude Code', 'Codex', 'Cursor', 'Dashboard', 'zed'])
+    expect(options.map(o => o.value)).toEqual(['all', 'Claude Code', 'Codex', 'Cursor', 'Dashboard', 'ext:zed', '__other'])
+    expect(options.map(o => o.textContent)).toEqual(['All sources', 'Claude Code', 'Codex', 'Cursor', 'Dashboard', 'zed', 'Other apps'])
     pickApp('Codex')
     expect(shownTimes()).toEqual(timesOf('codexRecall'))
     pickApp('ext:zed')

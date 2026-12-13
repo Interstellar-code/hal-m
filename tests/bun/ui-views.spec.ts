@@ -403,8 +403,8 @@ describe('the dashboard views on a real store', () => {
       ['backfill', 'the one-time tagging run, /hal-m-tags'],
     ])
     const appSelect = view.slice(view.indexOf('id="act-app"'), view.indexOf('</select>', view.indexOf('id="act-app"')))
-    expect([...appSelect.matchAll(/<option value="([^"]*)"/g)].map(m => m[1])).toEqual(['all', 'Claude Code', 'Codex', 'Cursor', 'Dashboard'])
-    expect(/<option value="all">All<\/option>/.test(view)).toBe(true)
+    expect([...appSelect.matchAll(/<option value="([^"]*)"/g)].map(m => m[1])).toEqual(['all', 'Claude Code', 'Codex', 'Cursor', 'Dashboard', '__other'])
+    expect(/<option value="all">All sources<\/option>/.test(view)).toBe(true)
     expect(view).toContain('id="act-session"')
     // One rule gives the header and the rows the same columns, and one rule inside one media query changes both.
     const columns = [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]*)\{[^{}]*grid-template-columns[^{}]*\}/g)].map(m => m[1]!.replace(/@media[^{]*\{/, '').trim())
@@ -1212,7 +1212,7 @@ describe('VIEWS R2: the Knowledge and Health glue in app.ts', () => {
     // Drawn: the drop-down has two entries, told apart, and the external line's Source cell says so.
     app.feed.lines = [external, own]
     app.drawFeed()
-    expect(byId('act-app').children.map((option: AppNode | AppText) => option.textContent)).toEqual(['All', 'Claude Code', 'Codex', 'Cursor', 'Dashboard', 'Dashboard (external)'])
+    expect(byId('act-app').children.map((option: AppNode | AppText) => option.textContent)).toEqual(['All sources', 'Claude Code', 'Codex', 'Cursor', 'Dashboard', 'Dashboard (external)', 'Other apps'])
     expect((byId('act-list').children as AppNode[]).find(row => !row.className.includes('day-head'))!.textContent).toContain('Dashboard (external)')
     app.feed.lines = []
   })
