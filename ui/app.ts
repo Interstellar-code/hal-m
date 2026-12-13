@@ -105,10 +105,12 @@ import { buildForm, type FormMemory } from './form'
 import { candidateList, parseVocabulary, ribbon as vocabRibbon, tagGroups, vocabTiles, vocabularyText, type TagSort, type VocabData } from './vocabulary'
 import { isClaudeRecall, isOtherAppsRecall } from './recalls'
 import { startTheme, type ThemeMode } from './theme'
-import { drawGroups, drawQuick as drawSettingsQuick, drawRail as drawSettingsRail, drawStagedBar, drawTop, newView, parseSettings, type BrowserPrefs, type SettingsData, type SettingsHost } from './settings'
+import { parseSettings, type BrowserPrefs, type SettingsHost } from './settings'
+import { drawPage, newPageView, refreshPage } from './settings-page'
 import { baseUrl, drawMcp, loadKeys, loginErrorText, newMcpState, parseSession, retryAfterSeconds, type McpHost } from './server-mode'
 import { sortButtons, type SortState } from './sort-table'
 import { closeSheet, openSheet, wireSheet } from './sheet'
+import { installHelp } from './help'
 import {
   chooseMode,
   countFacet,
@@ -1807,7 +1809,7 @@ export async function loadHealthReport() {
 
 // ---- Settings ----
 
-const settingsView = newView()
+const settingsPage = newPageView()
 let themeNow: (() => ThemeMode) | null = null
 
 /** The "This browser" rows: the theme (it presses the header button, so the two stay in step) and the search mode. */
@@ -1855,26 +1857,20 @@ const settingsHost: SettingsHost = {
 }
 
 export function drawSettings() {
-  const data = settingsView.data
+  const data = settingsPage.data
   if (data === null) return
-  settingsView.stagedChanged = () => {
-    const bar = maybe('settings-bar')
-    if (bar !== null) drawStagedBar(bar, settingsView, settingsHost, () => void loadSettings())
-  }
-  // 0.25.0: the banner stays on top; Reset all moves to the danger zone at the foot.
-  const [banner, danger] = drawTop(data, settingsView, settingsHost, drawSettings)
-  const dangerBox = maybe('settings-danger')
-  if (dangerBox && danger) {
-    byId('settings-top').replaceChildren(banner!)
-    dangerBox.replaceChildren(danger)
-  } else byId('settings-top').replaceChildren(...[banner, danger].filter((node): node is HTMLElement => node !== undefined))
-  drawSettingsGroups(data)
-  drawMcpCard()
+  settingsPage.serverMode = serverMode
+  settingsPage.redraw = drawSettings
+  settingsPage.touched = () => refreshPage(settingsPage, settingsHost, settingsNodes())
+  settingsPage.mcp = drawMcpCard
+  drawPage(settingsPage, settingsHost, settingsNodes())
   tabStatus('settings', '')
   byId('settings-body').hidden = false
 }
 
-// Server mode only: the "MCP connection" card (device keys for the plugin and for MCP apps; ui/server-mode.ts).
+const settingsNodes = () => ({ controls: byId('settings-controls'), tabs: byId('settings-tabs'), body: byId('settings-panel'), bar: byId('settings-bar') })
+
+// Server mode only: the "MCP connection" tab (device keys for the plugin and for MCP apps; ui/server-mode.ts).
 const mcpState = newMcpState()
 const mcpHost: McpHost = {
   get: getJson,
@@ -1883,31 +1879,12 @@ const mcpHost: McpHost = {
   url: () => baseUrl(publicUrl, typeof location === 'undefined' ? '' : location.origin),
 }
 
-function drawMcpCard() {
-  const box = maybe('settings-mcp')
-  if (box === null) return
-  box.hidden = !serverMode
-  if (!serverMode) return box.replaceChildren()
-  box.replaceChildren(drawMcp(mcpState, mcpHost, drawMcpCard))
-  if (mcpState.keys === null && mcpState.error === '') void loadKeys(mcpState, mcpHost, drawMcpCard)
-}
-
-/** The groups, the rail and the quick filter counts: the filter box redraws these per keystroke, so the box keeps focus. */
-function drawSettingsGroups(data: SettingsData) {
-  settingsView.tab ??= data.groups[0]?.id
-  byId('settings-groups').replaceChildren(...drawGroups(data, settingsView, settingsHost))
-  maybe('settings-rail')?.replaceChildren(
-    ...drawSettingsRail(data, settingsView, group => {
-      settingsView.tab = group
-      drawSettingsGroups(data)
-    }, settingsHost.browser.length > 0),
-  )
-  maybe('settings-quick')?.replaceChildren(
-    ...drawSettingsQuick(data, settingsView, mode => {
-      settingsView.mode = mode
-      drawSettingsGroups(data)
-    }),
-  )
+function drawMcpCard(): HTMLElement {
+  const card = drawMcp(mcpState, mcpHost, () => {
+    if (settingsPage.tab === 'mcp') drawSettings()
+  })
+  if (mcpState.keys === null && mcpState.error === '') void loadKeys(mcpState, mcpHost, () => settingsPage.tab === 'mcp' && drawSettings())
+  return card
 }
 
 /** `/` on the Settings tab focuses the filter. */
@@ -1918,16 +1895,16 @@ export function settingsKey(event: KeyboardEvent) {
 }
 
 export async function loadSettings() {
-  if (settingsView.data === null) tabStatus('settings', 'Loading…')
+  if (settingsPage.data === null) tabStatus('settings', 'Loading…')
   try {
     const response = await api('/api/settings')
     if (!response.ok) throw new Error(`the server answered ${response.status}`)
     const data = parseSettings(await readJson<unknown>(response))
     if (data === null) throw new Error('the reply was not a settings list')
-    settingsView.data = data
+    settingsPage.data = data
     drawSettings()
-    // The notice (after Reset all) shows once, with the fresh values.
-    settingsView.notice = ''
+    // The saved line shows once, with the fresh values.
+    settingsPage.notice = ''
   } catch (err) {
     if (err instanceof Expired) return
     tabStatus('settings', `Could not load the settings: ${failure(err)}`, true)
@@ -2496,10 +2473,6 @@ export function wireKnowledgeHealth() {
     drawHealth()
   })
   byId('settings-retry').addEventListener('click', () => void loadSettings())
-  byId<HTMLInputElement>('settings-filter').addEventListener('input', () => {
-    settingsView.filter = byId<HTMLInputElement>('settings-filter').value
-    if (settingsView.data !== null) drawSettingsGroups(settingsView.data)
-  })
   document.addEventListener?.('keydown', settingsKey)
 }
 
@@ -3255,7 +3228,7 @@ const HELP: Record<View, string[]> = {
   review: ['Memories worth a second look: unused, old or similar. Retire hides one from recall and can be undone.'],
   health: ['How big the store is, what the engine reports and what needs attention.'],
   vocabulary: ['The tags in use and how often. Tags help recall find the right memory.'],
-  settings: ['Changes are staged: nothing is written until you save. Default settings puts a section back.'],
+  settings: ['Changes are staged: nothing is written until you save. Default settings puts a section back.', 'Most settings live in the HAL-M config file; a few are fixed by the server or stay in this browser.'],
 }
 
 function wireHelp() {
@@ -3263,12 +3236,12 @@ function wireHelp() {
     byId('status').hidden = true
     byId('status-dismiss').hidden = true
   })
-  const button = maybe('help')
-  button?.addEventListener('click', () => {
-    const body = el('div', undefined, 'help-body')
-    for (const line of HELP[current]) body.append(el('p', line))
-    openSheet({ title: `${VIEW_NAMES[current]}: help`, body, returnFocus: button })
-  })
+  // The "i" beside each page title (not the Map's, which has none drawn).
+  for (const view of VIEWS) {
+    if (view === 'map') continue
+    const heading = byId(`view-${view}`).querySelector<HTMLElement>('h1')
+    if (heading) installHelp(heading, VIEW_NAMES[view], () => HELP[view], () => [maybe('engine')?.textContent ?? '', maybe('about-note')?.textContent ?? ''])
+  }
 }
 
 function wireMemories() {

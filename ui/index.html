@@ -12,7 +12,7 @@
 <div class="app">
   <header class="top">
     <div class="brand">
-      <svg class="logo" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><circle cx="5" cy="6" r="2"></circle><circle cx="19" cy="6" r="2"></circle><circle cx="12" cy="20" r="2"></circle><path d="M6.5 7.5l3.5 3M17.5 7.5l-3.5 3M12 15v3"></path></svg>
+      <svg class="logo" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="6" r="2.5"></circle><circle cx="5" cy="18" r="2.5"></circle><circle cx="19" cy="18" r="2.5"></circle><path d="M12 8.5v3M9 14.5l-2 1.5M15 14.5l2 1.5"></path></svg>
       <span class="name">HAL-M</span>
     </div>
     <nav class="tabs" aria-label="Dashboard" id="tabs"></nav>
@@ -21,17 +21,13 @@
       <span id="conn" class="conn" data-state="live" title="This dashboard talks only to the HAL-M server on this computer"><span class="conn-dot" aria-hidden="true"></span><span id="conn-text">Local · live</span></span>
       <button id="theme" type="button" class="theme-btn">Theme: Auto</button>
       <button id="signout" type="button" class="theme-btn" hidden>Sign out</button>
-      <button id="help" type="button" class="theme-btn" aria-label="Help for this page">Help</button>
-      <details class="about">
-        <summary class="about-btn" aria-label="About this dashboard" title="About">i</summary>
-        <div class="about-pop">
-          <p class="about-title">HAL-M dashboard</p>
-          <p id="engine" class="mono"></p>
-          <p id="about-note" class="about-note">Runs on this computer only; nothing is sent anywhere.</p>
-        </div>
-      </details>
     </div>
   </header>
+
+  <div id="about" hidden>
+    <p id="engine" class="mono"></p>
+    <p id="about-note" class="about-note">Runs on this computer only; nothing is sent anywhere.</p>
+  </div>
 
   <div class="status-line">
     <p id="status" class="status" role="status">Loading…</p>
@@ -634,34 +630,19 @@
   </main>
 
   <main id="view-settings" class="main view column wide" hidden>
-    <div class="titlebar">
+    <div class="titlebar st-titlebar">
       <h1 id="settings-title" tabindex="-1">Settings</h1>
-      <span class="muted small">View, change and reset how HAL-M guards, tags, recalls and stores memories. Each setting says when a change takes effect.</span>
     </div>
+    <p class="st-sub">How HAL-M guards, tags, recalls and stores memories. Changes stay here until you save them.</p>
     <div class="status-row">
       <p id="settings-status" class="notice-line small muted" role="status">Loading…</p>
       <button id="settings-retry" class="btn" type="button" hidden>Try again</button>
     </div>
-    <div id="settings-body" class="set-body" hidden>
-      <div class="toolbar set-toolbar">
-        <label class="mem-find set-find" for="settings-filter">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
-          <span class="sr-only">Filter settings</span>
-          <input id="settings-filter" class="mem-find-input" type="search" autocomplete="off" placeholder="Filter: name, help text, key or group">
-          <kbd aria-hidden="true">/</kbd>
-        </label>
-        <div id="settings-quick" class="set-quicks" role="group" aria-label="Quick filters"></div>
-      </div>
-      <div class="set-layout">
-        <nav id="settings-rail" class="set-rail" aria-label="Setting groups"></nav>
-        <div class="set-main">
-          <div id="settings-top"></div>
-          <div id="settings-groups" class="set-groups"></div>
-          <div id="settings-mcp" class="set-groups" hidden></div>
-          <div id="settings-danger" class="set-danger-box"></div>
-          <div id="settings-bar" class="set-bar" role="region" aria-label="Unsaved changes" hidden></div>
-        </div>
-      </div>
+    <div id="settings-body" class="st-body" hidden>
+      <div id="settings-controls" class="st-controls"></div>
+      <div id="settings-tabs"></div>
+      <div id="settings-panel"></div>
+      <div id="settings-bar" class="st-bar" role="region" aria-label="Unsaved changes" hidden></div>
     </div>
   </main>
 

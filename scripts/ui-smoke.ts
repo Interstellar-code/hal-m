@@ -27,14 +27,14 @@ const fail = (text: string) => {
 const pass = (text: string) => console.log(`ok   ${text}`)
 
 // A few memories in three projects, so every page has something to draw.
-const SEED: { owner: string; content: string; kind: string; scope: 'global' | 'session' }[] = [
-  { owner: 'global', content: 'Rohit prefers small pull requests, reviewed one at a time.', kind: 'preference', scope: 'global' },
-  { owner: 'global', content: 'Every pull request needs an assignee and a review request.', kind: 'rule', scope: 'global' },
-  { owner: 'hal-m', content: 'The dashboard keeps the teal brand colour; only grays and radii are tidied.', kind: 'decision', scope: 'session' },
-  { owner: 'hal-m', content: 'Link expired error when the dashboard token is under 32 characters.', kind: 'bug note', scope: 'session' },
-  { owner: 'hal-m', content: 'The live server is on Tailscale and is never touched from agents.', kind: 'fact', scope: 'global' },
-  { owner: 'sap-notes', content: 'The SAP client prefers ABAP RAP over classic BAPI wrappers for new work.', kind: 'fact', scope: 'session' },
-  { owner: 'client-sites', content: 'Client sites run on a shared host; deploys go through the staging branch.', kind: 'reference', scope: 'session' },
+const SEED: { owner: string; content: string; kind: string; scope: 'global' | 'session'; tags: string[] }[] = [
+  { owner: 'global', content: 'Rohit prefers small pull requests, reviewed one at a time.', kind: 'preference', scope: 'global', tags: ['git', 'review'] },
+  { owner: 'global', content: 'Every pull request needs an assignee and a review request.', kind: 'rule', scope: 'global', tags: ['review', 'git'] },
+  { owner: 'hal-m', content: 'The dashboard keeps the teal brand colour; only grays and radii are tidied.', kind: 'decision', scope: 'session', tags: ['design', 'dashboard'] },
+  { owner: 'hal-m', content: 'Link expired error when the dashboard token is under 32 characters.', kind: 'bug note', scope: 'session', tags: ['dashboard', 'bug'] },
+  { owner: 'hal-m', content: 'The live server is on Tailscale and is never touched from agents.', kind: 'fact', scope: 'global', tags: ['deploy', 'tailscale'] },
+  { owner: 'sap-notes', content: 'The SAP client prefers ABAP RAP over classic BAPI wrappers for new work.', kind: 'fact', scope: 'session', tags: ['sap', 'abap'] },
+  { owner: 'client-sites', content: 'Client sites run on a shared host; deploys go through the staging branch.', kind: 'reference', scope: 'session', tags: ['deploy', 'staging'] },
 ]
 
 function browserPath(): string | undefined {
@@ -80,9 +80,11 @@ let server: ReturnType<typeof Bun.spawn> | undefined
 try {
   mkdirSync(OUT, { recursive: true })
   for (const item of SEED) {
-    const replies = await engineCall(CLI, store, item.owner, [toolCall(1, 'mnemopi_remember', { content: item.content, source: 'imported', scope: item.scope, memory_type: item.kind })])
+    const replies = await engineCall(CLI, store, item.owner, [toolCall(1, 'mnemopi_remember', { content: item.content, metadata: { tags: item.tags }, source: 'imported', scope: item.scope, memory_type: item.kind })])
     if (body(replies.get(1)) === null) throw new Error(`could not seed a memory: ${JSON.stringify(replies.get(1))}`)
   }
+  // A tag vocabulary, so the Vocabulary tab has something to draw (tags used twice are admitted, the rest wait).
+  Bun.spawnSync([process.execPath, join(ROOT, 'bin/vocab.ts'), '--root', root, '--store', store, 'init'], { env: { ...(process.env as Record<string, string>), ...isolatedEnv('ui-smoke') } })
   server = Bun.spawn([process.execPath, SERVER], {
     env: {
       ...(process.env as Record<string, string>),
@@ -168,6 +170,22 @@ try {
       await page.click('#status-dismiss')
       if (await page.locator('#status').isVisible()) fail(`${where}: the message was not dismissed`)
       else pass(where)
+      // Settings: every tab draws, and an edit is staged (the Save bar appears) until it is discarded.
+      where = `${scheme}: settings tabs and a staged edit`
+      await page.click('#tabs button.tab[data-view="settings"]')
+      await page.waitForSelector('#settings-panel .st-card')
+      for (const name of ['Recall', 'Storage', 'Map', 'Tools', 'Plugin and browser']) {
+        await page.click(`#settings-tabs .st-tab:has-text("${name}")`)
+        await page.waitForSelector('#settings-panel .st-card')
+        await page.screenshot({ path: join(OUT, `settings-${name.toLowerCase().replace(/ /g, '-')}-${scheme}.png`) })
+      }
+      await page.click('#settings-tabs .st-tab:has-text("Saving")')
+      await page.fill('#settings-panel [data-id="tags.maxPerMemory"] input[type="number"]', '4')
+      await page.waitForSelector('#settings-bar:not([hidden])')
+      await page.screenshot({ path: join(OUT, `settings-staged-${scheme}.png`) })
+      await page.click('#settings-bar button:has-text("Discard")')
+      await page.waitForSelector('#settings-bar', { state: 'hidden' })
+      pass(where)
       await context.close()
     }
   } finally {

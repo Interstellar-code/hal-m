@@ -164,8 +164,10 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, content?: string, cla
   return element
 }
 
+const BUTTONS: Record<string, string> = { primary: 'st-primary', 'danger small': 'st-danger-solid small', 'danger-outline small': 'st-danger-btn', small: 'st-btn small', '': 'st-btn' }
+
 function button(label: string, className: string, onClick: () => void) {
-  const element = el('button', label, `btn ${className}`.trim())
+  const element = el('button', label, BUTTONS[className] ?? 'st-btn')
   element.type = 'button'
   element.addEventListener('click', onClick)
   return element
@@ -194,7 +196,7 @@ export async function loadKeys(state: McpState, host: McpHost, redraw: () => voi
 /** A read-only field holding `value` and a button that copies it; when the clipboard refuses, the text is selected instead. */
 function copyBlock(label: string, value: string, host: McpHost, multiline: boolean): HTMLElement {
   const wrap = el('div', undefined, 'mcp-copy')
-  const field = multiline ? el('textarea', undefined, 'input mono mcp-text') : el('input', undefined, 'input mono mcp-text')
+  const field = multiline ? el('textarea', undefined, 'mcp-text mono') : el('input', undefined, 'mcp-text mono')
   field.readOnly = true
   field.value = value
   if (multiline) (field as HTMLTextAreaElement).rows = value.split('\n').length
@@ -217,23 +219,27 @@ function copyBlock(label: string, value: string, host: McpHost, multiline: boole
 
 /** The "MCP connection" card: create a key (shown once, with its snippets) and the list of keys with Revoke. */
 export function drawMcp(state: McpState, host: McpHost, redraw: () => void): HTMLElement {
-  const card = el('section', undefined, 'card set-group mcp-card')
-  card.setAttribute('aria-label', 'MCP connection')
-  card.dataset.group = 'mcp'
-  card.append(el('h2', 'MCP connection', 'card-title'), el('p', 'Keys let your PCs and apps use this memory. A key is shown once.', 'set-help small muted'))
+  const outer = el('section', undefined, 'st-card mcp-card')
+  outer.setAttribute('role', 'tabpanel')
+  outer.setAttribute('aria-label', 'MCP connection')
+  outer.dataset.group = 'mcp'
+  const head = el('div', undefined, 'mcp-head')
+  head.append(el('h2', 'MCP connection', 'mcp-title'), el('p', 'Keys let your PCs and apps use this memory. A key is shown once.', 'mcp-sub'))
+  const card = el('div', undefined, 'mcp-body')
+  outer.append(head, card)
 
   // Create a key.
   const form = el('div', undefined, 'mcp-create')
-  const name = el('input', undefined, 'input')
+  const name = el('input', undefined, 'st-text')
   name.type = 'text'
   name.maxLength = 60
   name.placeholder = 'Device name, e.g. Work laptop'
   name.value = state.name
   name.id = `mcp-name-${++fieldCount}`
   name.addEventListener('input', () => (state.name = name.value))
-  const label = el('label', 'Device name', 'set-label')
+  const label = el('label', 'Device name', 'mcp-label')
   label.htmlFor = name.id
-  const message = el('p', state.message, 'set-msg warn')
+  const message = el('p', state.message, 'mcp-err')
   message.hidden = state.message === ''
   const create = button('Create key', 'primary', () => {
     const checked = checkKeyName(name.value)
@@ -272,13 +278,21 @@ export function drawMcp(state: McpState, host: McpHost, redraw: () => void): HTM
     const url = host.url()
     const box = el('div', undefined, 'mcp-new')
     box.setAttribute('role', 'status')
-    box.append(el('p', `Key for "${state.created.name}". Copy it now: it is not shown again.`, 'mcp-new-title'))
+    box.append(el('p', `Key for “${state.created.name}”. Copy it now: it is not shown again.`, 'mcp-new-title'))
     box.append(copyBlock('Copy key', key, host, false))
-    box.append(el('p', 'Claude Code (HAL-M plugin)', 'set-label'), copyBlock('Copy plugin settings', pluginSettingsText(url, key), host, true), el('p', PLUGIN_NOTE, 'small muted'))
-    for (const snippet of agentSnippets(url, key)) {
-      box.append(el('p', snippet.label, 'set-label'), copyBlock(snippet.button, snippet.text, host, true))
-      if (snippet.note !== undefined) box.append(el('p', snippet.note, 'small muted'))
+    box.append(el('p', 'Set up an agent', 'mcp-setup'))
+    // One fold per agent: the first (the HAL-M plugin) open, the rest shut.
+    const fold = (title: string, text: string, label: string, note: string | undefined, open: boolean) => {
+      const details = el('details', undefined, 'mcp-fold')
+      details.open = open
+      const body = el('div', undefined, 'mcp-fold-body')
+      if (note !== undefined) body.append(el('p', note, 'mcp-fold-note'))
+      body.append(copyBlock(label, text, host, true))
+      details.append(el('summary', title, 'mcp-fold-title'), body)
+      return details
     }
+    box.append(fold('Claude Code plugin', pluginSettingsText(url, key), 'Copy plugin settings', PLUGIN_NOTE, true))
+    for (const snippet of agentSnippets(url, key)) box.append(fold(snippet.label, snippet.text, snippet.button, snippet.note, false))
     box.append(
       button('Done', '', () => {
         state.created = null
@@ -289,10 +303,10 @@ export function drawMcp(state: McpState, host: McpHost, redraw: () => void): HTM
   }
 
   // The keys.
-  if (state.error) card.append(el('p', state.error, 'set-msg warn'))
+  if (state.error) card.append(el('p', state.error, 'mcp-err'))
   if (state.keys === null) {
-    if (!state.error) card.append(el('p', 'Loading the keys…', 'small muted'))
-  } else if (state.keys.length === 0) card.append(el('p', 'No keys yet.', 'small muted'))
+    if (!state.error) card.append(el('p', 'Loading the keys…', 'mcp-note'))
+  } else if (state.keys.length === 0) card.append(el('p', 'No keys yet.', 'mcp-note'))
   else {
     const table = el('table', undefined, 'mcp-table')
     const head = el('tr')
@@ -342,7 +356,9 @@ export function drawMcp(state: McpState, host: McpHost, redraw: () => void): HTM
       tbody.append(row)
     }
     table.append(thead, tbody)
-    card.append(table)
+    const scroll = el('div', undefined, 'mcp-scroll')
+    scroll.append(table)
+    card.append(scroll)
   }
-  return card
+  return outer
 }
