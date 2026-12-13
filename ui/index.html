@@ -339,30 +339,17 @@
       <div id="act-hours" class="act-hours" role="group" aria-label="Today by hour"></div>
     </div>
     <div class="act-bar">
-      <div role="group" aria-label="Action" class="act-group" id="act-filters">
-        <span class="facet-label">Action</span>
-        <button type="button" class="chip-btn" data-filter="all" aria-pressed="true">All</button>
-        <button type="button" class="chip-btn" data-filter="recall" aria-pressed="false">Recall</button>
-        <button type="button" class="chip-btn" data-filter="remember" aria-pressed="false">Save</button>
-        <button type="button" class="chip-btn" data-filter="update" aria-pressed="false">Update</button>
-        <button type="button" class="chip-btn" data-filter="retire" aria-pressed="false">Retire</button>
-        <button type="button" class="chip-btn" data-filter="forget" aria-pressed="false">Forget</button>
-        <button type="button" class="chip-btn" data-filter="failed" aria-pressed="false">Failed</button>
-      </div>
-      <div role="group" aria-label="From" class="act-group" id="act-from">
-        <span class="facet-label">From</span>
-        <button type="button" class="chip-btn" data-from="all" aria-pressed="true">All</button>
-        <button type="button" class="chip-btn" data-from="claude" aria-pressed="false"><span class="from-mark f-claude"></span>Claude Code</button>
-        <button type="button" class="chip-btn" data-from="other" aria-pressed="false"><span class="from-mark f-other"></span>Other apps</button>
-        <button type="button" class="chip-btn" data-from="ui" aria-pressed="false"><span class="from-mark f-ui"></span>Dashboard</button>
-      </div>
-      <label class="field-inline"><span class="sr-only">App</span>
-        <select id="act-app" class="input" title="One app only">
-          <option value="all">All</option>
+      <label class="field-inline"><span class="sr-only">Action</span>
+        <select id="act-action" class="input" title="Show one kind of action"></select>
+      </label>
+      <label class="field-inline"><span class="sr-only">Source</span>
+        <select id="act-app" class="input" title="Show one app, or every app but Claude Code and the dashboard">
+          <option value="all">All sources</option>
           <option value="Claude Code">Claude Code</option>
           <option value="Codex">Codex</option>
           <option value="Cursor">Cursor</option>
           <option value="Dashboard">Dashboard</option>
+          <option value="__other">Other apps</option>
         </select>
       </label>
       <label class="field-inline"><span class="sr-only">Project</span>

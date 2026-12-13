@@ -3585,8 +3585,10 @@ function drawApps() {
   if (key === feedView.apps) return
   feedView.apps = key
   const select = byId<HTMLSelectElement>('act-app')
-  const all = el('option', 'All')
+  const all = el('option', 'All sources')
   all.value = 'all'
+  const other = el('option', 'Other apps')
+  other.value = '__other'
   select.replaceChildren(
     all,
     ...names.map(name => {
@@ -3594,8 +3596,9 @@ function drawApps() {
       option.value = name
       return option
     }),
+    other,
   )
-  select.value = feedView.filter.app
+  select.value = feedView.filter.from === 'other' ? '__other' : feedView.filter.app
 }
 
 /** An element the page may lack (the tests' stand-in page has only the older ids): null then. */
@@ -3681,18 +3684,18 @@ function jumpToHour(hour: number) {
   target?.focus?.()
 }
 
-/** The counts on the action chips, under the other filters (From, app, project, session). */
+/** The Action drop-down, with the counts under the other filters (Source, project, session). */
 function drawActionCounts() {
-  const box = byId('act-filters')
+  const select = byId<HTMLSelectElement>('act-action')
   const others = feed.lines.filter(line => showLine(line, { ...feedView.filter, action: 'all' }))
-  for (const chip of box.querySelectorAll<HTMLButtonElement>('button[data-filter]')) {
-    const name = chip.dataset.filter ?? 'all'
-    const label = ACTION_CHIPS[name] ?? name
+  const options = ['all', 'recall', 'remember', 'update', 'retire', 'forget', 'failed'].map(name => {
     const n = others.filter(line => showLine(line, { ...feedView.filter, action: name })).length
-    if (name !== 'all') chip.classList?.add?.(`ac-${name === 'remember' ? 'save' : name === 'failed' ? 'forget' : actionColour(name)}`)
-    chip.replaceChildren(el('span', label), ...(name === 'all' ? [] : [el('span', String(n), 'n mono')]))
-    chip.disabled = n === 0 && name !== 'all' && feedView.filter.action !== name
-  }
+    const option = el('option', name === 'all' ? 'All actions' : `${ACTION_CHIPS[name] ?? name} · ${n}`)
+    option.value = name
+    return option
+  })
+  select.replaceChildren(...options)
+  select.value = feedView.filter.action
 }
 
 /** The project drop-down: the owners in the log, kept while picked. */
@@ -4148,16 +4151,15 @@ export function wireActivity() {
     if (redraw) drawFeed()
     setLive(feedView.live)
   })
-  const filters = byId('act-filters')
-  for (const button of filters.querySelectorAll<HTMLButtonElement>('button[data-filter]')) {
-    button.addEventListener('click', () => {
-      feedView.filter.action = button.dataset.filter ?? 'all'
-      for (const other of filters.querySelectorAll<HTMLButtonElement>('button[data-filter]')) other.setAttribute('aria-pressed', String(other === button))
-      drawFeed()
-    })
-  }
+  byId<HTMLSelectElement>('act-action').addEventListener('change', event => {
+    feedView.filter.action = (event.target as HTMLSelectElement).value || 'all'
+    drawFeed()
+  })
+  // Source: one app, or "Other apps" (the old From chip), or all.
   byId<HTMLSelectElement>('act-app').addEventListener('change', event => {
-    feedView.filter.app = (event.target as HTMLSelectElement).value || 'all'
+    const value = (event.target as HTMLSelectElement).value || 'all'
+    feedView.filter.from = value === '__other' ? 'other' : 'all'
+    feedView.filter.app = value === '__other' ? 'all' : value
     drawFeed()
   })
   byId('act-session').addEventListener('click', () => setSessionFilter(''))
