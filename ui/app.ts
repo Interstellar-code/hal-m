@@ -586,7 +586,13 @@ export function memoryRow(memory: Memory, open: (id: string) => void, pickTag?: 
 }
 
 /** The sheet's content for one memory (see openMemory); `forget` runs after the confirm. */
-export function memoryDetail(memory: Memory, forget: (memory: Memory, done: (error?: string) => void) => void, pickTag?: (tag: string) => void, edit?: (memory: Memory) => void) {
+/** What the popup's Retire and Restore call: the shared handlers, each answering `done()` or `done(error)`. */
+export type Lifecycle = {
+  retire: (memory: Memory, replacedBy: string | undefined, done: (error?: string) => void) => void
+  restore: (memory: Memory, done: (error?: string) => void) => void
+}
+
+export function memoryDetail(memory: Memory, forget: (memory: Memory, done: (error?: string) => void) => void, pickTag?: (tag: string) => void, edit?: (memory: Memory) => void, lifecycle?: Lifecycle) {
   const panel = el('div', undefined, 'detail-body')
   const head = el('div', undefined, 'detail-head')
   const reach = reachOf(memory)
@@ -674,6 +680,51 @@ export function memoryDetail(memory: Memory, forget: (memory: Memory, done: (err
     change.type = 'button'
     change.addEventListener('click', () => edit(memory))
     editor.append(change)
+  }
+  // Retire (reversible, with an optional "replaced by") or Restore, in the popup on every page.
+  if (lifecycle !== undefined) {
+    const problem = el('p', undefined, 'warn small')
+    problem.hidden = true
+    const report = (error?: string) => {
+      problem.textContent = error ?? ''
+      problem.hidden = error === undefined
+    }
+    if (isGone(memory)) {
+      const back = el('button', 'Restore', 'btn')
+      back.type = 'button'
+      back.addEventListener('click', () => lifecycle.restore(memory, report))
+      editor.append(back)
+    } else {
+      const retire = el('button', 'Retire…', 'btn')
+      retire.type = 'button'
+      const form = el('div', undefined, 'retire-form')
+      form.hidden = true
+      const label = el('label', undefined, 'small')
+      const by = el('input', undefined, 'input small')
+      by.type = 'text'
+      by.placeholder = 'Replaced by (memory id, optional)'
+      by.maxLength = 64
+      by.setAttribute('aria-label', 'Replaced by (memory id, optional)')
+      label.append(by)
+      const yes = el('button', 'Retire', 'btn')
+      yes.type = 'button'
+      const no = el('button', 'Cancel', 'btn')
+      no.type = 'button'
+      form.append(el('p', 'Retire hides it from recall. Restore brings it back.', 'small muted'), label, yes, no)
+      retire.addEventListener('click', () => {
+        form.hidden = false
+        retire.hidden = true
+        by.focus()
+      })
+      no.addEventListener('click', () => {
+        form.hidden = true
+        retire.hidden = false
+        report()
+      })
+      yes.addEventListener('click', () => lifecycle.retire(memory, by.value.trim() || undefined, report))
+      editor.append(retire, form)
+    }
+    editor.append(problem)
   }
 
   // Two columns on a wide screen: the memory itself on the left, what is known about it on the right.
@@ -2870,6 +2921,26 @@ function markSelected() {
 }
 
 /** Opens one memory in the bottom sheet: the sheet comes up at once, with the memory filled in when it arrives. */
+const lifecycle: Lifecycle = {
+  retire: (memory, replacedBy, done) =>
+    retireById(memory.id, replacedBy, error => {
+      done(error)
+      if (error === undefined) afterLifecycle(memory.id)
+    }),
+  restore: (memory, done) =>
+    restoreById(memory.id, error => {
+      done(error)
+      if (error === undefined) afterLifecycle(memory.id)
+    }),
+}
+
+/** After Retire or Restore in the popup: the lists and counts are read again and the popup shows the new state. */
+function afterLifecycle(id: string) {
+  void loadHealth().catch(() => undefined)
+  if (opened.has('memories')) void loadMemories()
+  void openMemory(id)
+}
+
 async function openMemory(id: string, from?: HTMLElement) {
   memories.selected = id
   markSelected()
@@ -2899,7 +2970,7 @@ async function openMemory(id: string, from?: HTMLElement) {
     const memory = await readJson<Memory & { error?: string }>(response)
     if (!response.ok) throw new Error(memory.error ?? `the server answered ${response.status}`)
     if (memories.selected !== id) return
-    openSheet({ ...sheet, body: memoryDetail(memory, forgetMemory, pickTagFromSheet, picked => openForm(picked, sheet)) })
+    openSheet({ ...sheet, body: memoryDetail(memory, forgetMemory, pickTagFromSheet, picked => openForm(picked, sheet), lifecycle) })
   } catch (err) {
     if (memories.selected === id) closeSheet()
     if (!(err instanceof Expired)) setStatus(`Could not open the memory: ${failure(err)}`, 'error')
