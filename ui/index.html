@@ -597,19 +597,17 @@
 
   <main id="view-vocabulary" class="main view column wide" hidden>
     <div class="titlebar vocab-titlebar">
-      <div class="vocab-intro">
-        <h1 id="vocab-title" tabindex="-1">Vocabulary</h1>
-        <span class="muted small">The tags a memory may carry, by namespace. Admit a candidate, or make a spelling count as an admitted tag. Nothing is removed on its own.</span>
-      </div>
-      <div class="vocab-tools">
-        <label class="mem-find vocab-find">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
-          <span class="sr-only">Find a tag</span>
-          <input id="vocab-find" class="mem-find-input" type="search" placeholder="Find a tag" maxlength="100" autocomplete="off">
-          <kbd aria-hidden="true">/</kbd>
-        </label>
-        <div id="vocab-sort" class="segmented sm" role="group" aria-label="Sort tags"></div>
-      </div>
+      <h1 id="vocab-title" tabindex="-1">Vocabulary</h1>
+      <span class="vocab-intro">The tags a memory may carry, by namespace. Admit a candidate, or make a spelling count as an admitted tag. Nothing is removed on its own.</span>
+    </div>
+    <div class="vocab-filters">
+      <label class="vocab-find">
+        <span class="sr-only">Find a tag</span>
+        <input id="vocab-find" class="input vocab-find-input" type="search" placeholder="Find a tag" maxlength="100" autocomplete="off">
+        <kbd aria-hidden="true">/</kbd>
+      </label>
+      <label><span class="sr-only">Group</span><select id="vocab-ns" class="input"></select></label>
+      <label><span class="sr-only">Sort tags</span><select id="vocab-sort" class="input"></select></label>
     </div>
     <div class="status-row">
       <p id="vocab-status" class="notice-line small muted" role="status">Loading…</p>
@@ -620,7 +618,7 @@
       <section id="vocab-ribbon-box" class="card vocab-ribbon-box" aria-label="Where the tag uses fall">
         <p class="muted small">Where the tag uses fall</p>
         <div id="vocab-ribbon" class="vocab-ribbon"></div>
-        <p id="vocab-text" class="muted small"></p>
+        <p id="vocab-text" class="sr-only"></p>
       </section>
       <div class="vocab-layout">
         <div id="vocab-tags" class="vocab-section vocab-grid"></div>

@@ -198,7 +198,7 @@ export type VocabularyHost = {
   openSettings?: () => void
 }
 
-export type GroupOptions = { projects?: readonly string[]; query?: string; sort?: TagSort; openTag?: (tag: string) => void }
+export type GroupOptions = { projects?: readonly string[]; query?: string; sort?: TagSort; ns?: string; openTag?: (tag: string) => void }
 
 /**
  * The tags, grouped (0.24.0: Topics, Projects, Entities, Assets, Agents), each row with its name (the namespace muted), its
@@ -208,15 +208,16 @@ export type GroupOptions = { projects?: readonly string[]; query?: string; sort?
 export function tagGroups(data: VocabData, options: GroupOptions = {}): HTMLElement[] {
   if (data.tags.length === 0) return [el('p', data.exists ? 'No tags are admitted yet.' : '', 'muted small')]
   const shown = findTags(data.tags, options.query ?? '', options.sort ?? 'used')
-  if (shown.length === 0) return [el('p', `No tag matches “${plainLabel(options.query ?? '', 60)}”.`, 'muted small')]
+  const grouped = groupTags(shown, options.projects ?? []).filter(group => !options.ns || group.id === options.ns)
+  if (grouped.length === 0) return [el('p', options.query ? `No tag matches “${plainLabel(options.query, 60)}”.` : 'No tag in this group.', 'muted small vocab-none')]
   const most = Math.max(1, ...data.tags.map(tag => tag.count))
-  return groupTags(shown, options.projects ?? []).map(group => {
+  return grouped.map(group => {
     const box = el('section', undefined, 'card vocab-group')
     box.dataset.ns = group.id
     const title = el('h3', undefined, 'card-title vg-head')
     const uses = group.tags.reduce((n, tag) => n + tag.count, 0)
     title.append(el('span', group.glyph, 'vg-glyph'), el('span', group.label), el('span', String(group.tags.length), 'vg-n mono'), el('span', `${uses} ${uses === 1 ? 'use' : 'uses'}`, 'vg-uses mono muted'))
-    box.append(title, el('p', group.help, 'muted small vg-help'))
+    box.append(title)
     const list = el('div', undefined, 'list')
     for (const tag of group.tags) {
       const row = el('div', undefined, tag.count === 0 ? 'list-row vocab-tag is-unused' : 'list-row vocab-tag')
@@ -342,8 +343,5 @@ export function candidateList(data: VocabData, host: VocabularyHost): HTMLElemen
     for (const candidate of data.candidates) list.append(candidateRow(candidate, data.tags, host, data.autoAdmit))
     box.append(list)
   }
-  const notes = el('ul', undefined, 'vc-notes muted small')
-  notes.append(el('li', 'A candidate never changes a memory’s tags until you act.'), el('li', '“Count as” keeps the old spelling as an alias; nothing is retagged by hand.'))
-  box.append(notes)
   return [box]
 }
