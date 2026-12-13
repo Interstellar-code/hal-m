@@ -427,8 +427,8 @@ describe('the solar page: markup and policy', () => {
 
   test('the mockup page is in the markup: path, Find, two legend cards, view buttons, the two-row Bodies strip, Details, Live', () => {
     for (const id of ['solar-path', 'map-find', 'solar-legend-left', 'solar-legend-right', 'solar-views', 'solar-bodies', 'solar-chips', 'solar-show-all', 'map-inspector', 'map-live-strip', 'solar-card-arrange', 'solar-card-show', 'solar-find-results']) expect(HTML).toContain(`id="${id}"`)
-    // 0.28.3: no Colour dots by card; dots are by writer.
-    expect(HTML).not.toContain('id="solar-card-colour"')
+    // The mockup's Colour by (Writer, Recalls, Age) is in the toolbar.
+    expect(HTML).toContain('id="solar-card-colour"')
     expect(readFileSync(join(ROOT, 'ui', 'style.css'), 'utf8')).toContain('grid-template-rows: repeat(2, 38px)')
   })
 })
@@ -617,10 +617,12 @@ describe('the controls drive the scene through C13 and are remembered', () => {
     expect(JSON.parse(again.storage.get('mnemosyne.map.solar')!)).toMatchObject({ captions: true })
   })
 
-  test('a remembered Recalls or Age colour from before 0.28.3 is not restored: dots are by writer', async () => {
+  test('a remembered colour mode is restored, and the Colour by buttons change it', async () => {
     const storage = new Map([['mnemosyne.map.solar', JSON.stringify({ arrange: 'size', colour: 'age' })]])
     const b = await boot({ storage })
-    expect(lastView(b)).toMatchObject({ arrange: 'size', colour: 'writer' })
+    expect(lastView(b)).toMatchObject({ arrange: 'size', colour: 'age' })
+    byText(b.node('solar-colour'), 'Recalls').fire('click')
+    expect(lastView(b).colour).toBe('recalls')
   })
 
   test('a storage that throws leaves the defaults and the page working', async () => {
@@ -634,10 +636,13 @@ describe('the controls drive the scene through C13 and are remembered', () => {
     const b = await boot()
     const left = b.node('solar-legend-left')
     expect(left.hidden).toBe(false)
-    expect(left.texts().join(' ')).toContain('Space station')
-    buttons(left)[0]!.fire('click')
+    // The mockup starts both cards folded; a press opens one.
     expect(left.texts().join(' ')).not.toContain('Space station')
     expect(buttons(left)[0]!.attributes.get('aria-expanded')).toBe('false')
+    buttons(left)[0]!.fire('click')
+    expect(left.texts().join(' ')).toContain('Space station')
+    expect(buttons(left)[0]!.attributes.get('aria-expanded')).toBe('true')
+    buttons(b.node('solar-legend-right'))[0]!.fire('click')
     expect(b.node('solar-legend-right').texts().join(' ')).toContain('Black hole')
     // 0.30.0: the Tie row follows the Nebula row.
     const right = b.node('solar-legend-right').texts().join(' ')

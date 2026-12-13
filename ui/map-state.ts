@@ -1877,11 +1877,11 @@ export const SOLAR_KEY = 'mnemosyne.map.solar'
 const GALAXY_LEVEL: Target = { level: 'galaxy' }
 
 export const initialSolarPage = (): SolarPage => ({
-  arrange: 'activity', colour: 'writer', hidden: {}, query: '', rotate: true, nebula: true, captions: true, legend: true, bonds: true, ties: true, sound: false, legL: true, legR: true, level: GALAXY_LEVEL, findOpen: false,
+  arrange: 'activity', colour: 'writer', hidden: {}, query: '', rotate: true, nebula: true, captions: true, legend: true, bonds: true, ties: true, sound: false, legL: false, legR: false, level: GALAXY_LEVEL, findOpen: false,
 })
 
 /** What is remembered per viewer: Arrange by and the Show toggles (and the folds of the two legend cards). */
-const SOLAR_KEYS = ['arrange', 'rotate', 'nebula', 'captions', 'legend', 'bonds', 'ties', 'sound', 'legL', 'legR'] as const
+const SOLAR_KEYS = ['arrange', 'colour', 'rotate', 'nebula', 'captions', 'legend', 'bonds', 'ties', 'sound', 'legL', 'legR'] as const
 
 /** The remembered settings laid over the defaults; anything stored that is not a known value is ignored. */
 export function readSolarPage(storage: Pick<Storage, 'getItem'> | undefined): SolarPage {
@@ -1890,7 +1890,8 @@ export function readSolarPage(storage: Pick<Storage, 'getItem'> | undefined): So
     const raw = JSON.parse(storage?.getItem(SOLAR_KEY) ?? 'null') as Record<string, unknown> | null
     if (raw === null || typeof raw !== 'object') return page
     if (ARRANGE.some(a => a.id === raw.arrange)) page.arrange = raw.arrange as Arrange
-    // 0.28.3: no Colour-dots-by card any more, so a remembered Recalls or Age is not restored: dots are by writer.
+    // The mockup brings Colour by back: a remembered mode is restored when it is one of the known three.
+    if (COLOURS.some(c => c.id === raw.colour)) page.colour = raw.colour as ColourMode
     for (const key of ['rotate', 'nebula', 'captions', 'legend', 'bonds', 'ties', 'sound', 'legL', 'legR'] as const) if (typeof raw[key] === 'boolean') page[key] = raw[key] as boolean
   } catch {
     // storage is a convenience only

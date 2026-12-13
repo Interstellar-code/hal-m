@@ -20,7 +20,7 @@ import { plainLabel } from './escape'
 import type { GalaxyHub, GalaxyStar, Vec3 } from './map-layout'
 import { arrivalSeconds, drawsOnMap, simulate, toMapEvent, type MapEvent } from './map-live'
 import { createSoundPlayer } from './sound'
-import { ARRANGE, buildBodies, SEARCH_MIN, describe, globalOwnedOf, kindLabel, kindOne, linkInfos, linksOf, searchResults, tagColour, type Body, type SolarGalaxy, type SolarMemory, type Target } from './solar-layout'
+import { ARRANGE, COLOURS, buildBodies, SEARCH_MIN, describe, globalOwnedOf, kindLabel, kindOne, linkInfos, linksOf, searchResults, tagColour, type Body, type SolarGalaxy, type SolarMemory, type Target } from './solar-layout'
 import {
   addMemory,
   announcement,
@@ -239,6 +239,7 @@ import {
   resolveHash,
   saveSolarPage,
   setArrange,
+  setColour,
   setSolarLevel,
   setSolarQuery,
   SEARCH_MEMORY_MIN,
@@ -418,7 +419,7 @@ type GraphLinkData = { source: string; target: string; kind: 'spoke' | 'bridge';
 // map-state.ts. It reaches the scene only through C13 (SolarSceneApi) and never imports ui/solar.ts.
 
 const GALAXY: Target = { level: 'galaxy' }
-const SOLAR_ONLY = ['solar-card-arrange', 'solar-card-show', 'solar-canvas', 'solar-path', 'solar-bodies', 'solar-legend-left', 'solar-legend-right', 'solar-tour', 'solar-hint', 'solar-views', 'solar-live-note', 'solar-sim']
+const SOLAR_ONLY = ['solar-card-arrange', 'solar-card-colour', 'solar-card-show', 'solar-canvas', 'solar-path', 'solar-bodies', 'solar-legend-left', 'solar-legend-right', 'solar-tour', 'solar-hint', 'solar-views', 'solar-live-note', 'solar-sim']
 
 // ---- The Details panel (MAPX.7) ----
 //
@@ -844,6 +845,13 @@ function mountSolarPage(host: MapHost, solar: SolarHost, shell: SolarShell, stor
         return item
       }),
     )
+    byId('solar-colour').replaceChildren(
+      ...COLOURS.map(option => {
+        const item = button(option.label, 'seg-btn', option.id === page.colour)
+        item.addEventListener('click', () => changeView(setColour(page, option.id)))
+        return item
+      }),
+    )
     byId('solar-arrange-hint').textContent = `${arrangeHint(page.arrange)} Planet size is always the memory count.`
     byId('solar-show').replaceChildren(
       ...SHOW_TOGGLES.map(toggle => {
@@ -876,10 +884,17 @@ function mountSolarPage(host: MapHost, solar: SolarHost, shell: SolarShell, stor
     card('solar-legend-right', 'Belts, links and motion', LEGEND_RIGHT, 'legR')
   }
 
+  // The Bodies strip's own view: a name filter and a folded/open list (neither is remembered).
+  let chipFilter = ''
+  let chipsOpen = false
+
   function renderChips() {
     byId('solar-shown').textContent = shownText(bodies, page.hidden)
+    const needle = chipFilter.trim().toLowerCase()
+    const all = bodyChips(bodies, page)
+    const rowsOf = all.filter(chip => needle === '' || chip.label.toLowerCase().includes(needle))
     byId('solar-chips').replaceChildren(
-      ...bodyChips(bodies, page).map(chip => {
+      ...rowsOf.map(chip => {
         const item = button('', chip.pressed ? 'body-chip' : 'body-chip is-off', chip.pressed)
         item.dataset.owner = chip.owner
         item.title = chip.title
@@ -892,6 +907,13 @@ function mountSolarPage(host: MapHost, solar: SolarHost, shell: SolarShell, stor
         return item
       }),
     )
+    const box = byId('solar-chips')
+    box.classList.toggle('is-open', chipsOpen)
+    const more = byId<HTMLButtonElement>('solar-chips-more')
+    more.hidden = all.length <= 20
+    more.textContent = chipsOpen ? 'Show fewer' : `Show all ${all.length}`
+    more.setAttribute('aria-expanded', String(chipsOpen))
+    byId('solar-chips-note').textContent = needle !== '' && rowsOf.length === 0 ? 'No body matches that name.' : ''
   }
 
   function renderViews() {
@@ -1210,6 +1232,19 @@ function mountSolarPage(host: MapHost, solar: SolarHost, shell: SolarShell, stor
   // ---- Wiring ----
 
   byId('solar-show-all').addEventListener('click', () => changeView(showAllBodies(page)))
+  byId('solar-hide-all').addEventListener('click', () => changeView({ ...page, hidden: Object.fromEntries(bodies.map(body => [body.owner, true as const])) }))
+  byId('solar-top-ten').addEventListener('click', () => {
+    const keep = new Set(bodyChips(bodies, page).slice(0, 10).map(chip => chip.owner))
+    changeView({ ...page, hidden: Object.fromEntries(bodies.filter(body => !keep.has(body.owner)).map(body => [body.owner, true as const])) })
+  })
+  byId('solar-chips-more').addEventListener('click', () => {
+    chipsOpen = !chipsOpen
+    renderChips()
+  })
+  byId<HTMLInputElement>('solar-chip-filter').addEventListener('input', event => {
+    chipFilter = (event.target as HTMLInputElement).value
+    renderChips()
+  })
   find.addEventListener('input', () => {
     if (!active) return
     enterWaits = false
