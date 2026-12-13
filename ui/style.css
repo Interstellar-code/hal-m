@@ -1983,3 +1983,9 @@ textarea.mcp-text { height: auto; padding: 8px 10px; white-space: pre; overflow-
 .mcp-table td { padding: 8px; border-bottom: 1px solid var(--line-soft); overflow-wrap: anywhere; vertical-align: middle; }
 .mcp-action { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
 @media (max-width: 700px) { .mcp-table th:nth-child(2), .mcp-table td:nth-child(2) { display: none; } }
+
+/* Memories: bulk bar, row checkboxes, Load more */
+.mem-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--line-soft); background: var(--surface-2); }
+.mem-bulk-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); margin-left: auto; }
+.mem-bulk-confirm { flex-basis: 100%; }
+.mem-check { margin: 0 var(--space-2) 0 0; vertical-align: middle; accent-color: var(--accent, currentColor); }

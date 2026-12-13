@@ -519,12 +519,22 @@ export function leadOf(text: string): { lead: string; rest: string } {
 export const ROW_TAGS = 3
 
 /** One row of the Memories table: glyph, text over its tags, owner chip, reach, importance, recalls, saved. */
-export function memoryRow(memory: Memory, open: (id: string) => void, pickTag?: (tag: string) => void) {
+export function memoryRow(memory: Memory, open: (id: string) => void, pickTag?: (tag: string) => void, select?: { checked: boolean; toggle: (on: boolean) => void }) {
   const gone = isGone(memory)
   const row = el('tr', undefined, gone ? 'row is-dim' : 'row')
   row.tabIndex = 0
   row.dataset.id = memory.id
   const kind = el('td', undefined, 'g-col')
+  if (select) {
+    const box = el('input', undefined, 'mem-check')
+    box.type = 'checkbox'
+    box.checked = select.checked
+    box.setAttribute('aria-label', `Select memory ${memory.id}`)
+    // A click on the box selects; it must not open the sheet.
+    box.addEventListener('click', event => event.stopPropagation())
+    box.addEventListener('change', () => select.toggle(box.checked))
+    kind.append(box)
+  }
   kind.append(kindGlyph(memory.memory_type))
   const text = el('td', undefined, 'mem-cell')
   // One line (the CSS ends it in an ellipsis), the lead in bold; the id and the full text are in the sheet.
@@ -2583,6 +2593,9 @@ const memories = {
   facets: null as Facets | null,
   // Counts loads, so only the reply to the latest one writes the rows (an older reply can answer last).
   request: 0,
+  // Paging: the server has more rows after the ones loaded; the ticked rows for bulk actions.
+  hasMore: false,
+  checked: new Set<string>(),
 }
 
 // The state view is a per-viewer setting: this browser's own storage, and the page works without it.
@@ -2617,25 +2630,47 @@ function setTagFilter(tag: string) {
   void loadMemories()
 }
 
-export async function loadMemories() {
+/** The sort the Sort select names, as the server's sort and dir parameters. */
+function sortParams(value: string): { sort: string; dir?: string } {
+  const [kind, column, dir] = value.split(':')
+  return kind === 'col' && column && dir ? { sort: column, dir } : { sort: value }
+}
+
+const PAGE = 100
+
+/** Loads the first page of memories, or with `more` the next page, appended to the rows held. */
+export async function loadMemories(more = false) {
   const params = new URLSearchParams()
   const owner = byId<HTMLSelectElement>('mem-owner').value
-  const sort = byId<HTMLSelectElement>('mem-sort').value
+  const { sort, dir } = sortParams(byId<HTMLSelectElement>('mem-sort').value)
   const q = byId<HTMLInputElement>('mem-filter').value.trim()
   if (owner) params.set('owner', owner)
   params.set('sort', sort)
+  if (dir) params.set('dir', dir)
   if (q) params.set('q', q)
   if (memories.tag) params.set('tag', memories.tag)
   if (memories.reach) params.set('reach', memories.reach)
   if (memories.kind) params.set('kind', memories.kind)
+  if (more) {
+    params.set('limit', String(PAGE))
+    params.set('offset', String(memories.rows.length))
+  }
   const request = ++memories.request
   try {
     const response = await api(`/api/memories?${params}`)
-    const body = await readJson<{ total?: number; count?: number; memories?: Memory[]; facets?: Facets; error?: string }>(response)
+    const body = await readJson<{ total?: number; count?: number; memories?: Memory[]; facets?: Facets; hasMore?: boolean; error?: string }>(response)
     if (request !== memories.request) return
     if (!response.ok) throw new Error(body.error ?? `the server answered ${response.status}`)
-    memories.rows = body.memories ?? []
+    const page = body.memories ?? []
+    if (more) {
+      const have = new Set(memories.rows.map(memory => memory.id))
+      memories.rows = [...memories.rows, ...page.filter(memory => !have.has(memory.id))]
+    } else {
+      memories.rows = page
+      memories.checked.clear()
+    }
     memories.total = body.total ?? memories.rows.length
+    memories.hasMore = body.hasMore === true
     // An older server sends no facets: the chips then hide.
     memories.facets = body.facets ?? null
     drawFacets()
@@ -2731,18 +2766,23 @@ const STATE_WORD: Record<StateView, string> = { live: 'live', gone: 'not live', 
 export function drawRows() {
   const body = byId('mem-rows')
   const shown = visibleRows()
-  const sort = byId<HTMLSelectElement>('mem-sort').value
+  // No day headings: the saved column says when, and every sort reads the same way.
   body.replaceChildren(
-    ...withDays(shown, sort !== 'recalled').map(item => {
-      if (!('day' in item)) return memoryRow(item, id => void openMemory(id), setTagFilter)
-      const row = el('tr', undefined, 'day-group')
-      const cell = el('td')
-      cell.colSpan = 7
-      cell.append(el('span', item.heading, 'day-name'), el('span', ` · ${item.count} ${item.count === 1 ? 'memory' : 'memories'}`, 'muted'))
-      row.append(cell)
-      return row
-    }),
+    ...shown.map(memory =>
+      memoryRow(memory, id => void openMemory(id), setTagFilter, {
+        checked: memories.checked.has(memory.id),
+        toggle: on => {
+          if (on) memories.checked.add(memory.id)
+          else memories.checked.delete(memory.id)
+          drawBulk()
+        },
+      }),
+    ),
   )
+  drawBulk()
+  const more = byId<HTMLButtonElement>('mem-more')
+  more.hidden = !memories.hasMore
+  more.textContent = `Load more (${Math.max(0, memories.total - memories.rows.length)} left)`
   const live = memories.rows.filter(memory => !isGone(memory)).length
   const gone = memories.rows.length - live
   for (const { state, button, count } of stateButtons) {
@@ -2961,8 +3001,123 @@ export function memoryKey(event: KeyboardEvent) {
   rows[next]!.scrollIntoView?.({ block: 'nearest' })
 }
 
+// ---- Bulk actions on the ticked rows ----
+
+const BULK_WORD: Record<string, string> = { retire: 'Retired', restore: 'Restored', pin: 'Pinned', unpin: 'Unpinned', add_tag: 'Tagged', forget: 'Forgot' }
+const BULK_CHUNK = 200
+
+function drawBulk() {
+  // Rows that left the table (retired, forgotten) leave the selection.
+  const present = new Set(memories.rows.map(memory => memory.id))
+  for (const id of [...memories.checked]) if (!present.has(id)) memories.checked.delete(id)
+  const bar = byId('mem-bulk')
+  const n = memories.checked.size
+  bar.hidden = n === 0
+  byId('mem-bulk-count').textContent = `${n} selected`
+  const all = byId<HTMLButtonElement>('mem-bulk-all')
+  const rest = memories.total - memories.rows.length
+  all.hidden = !(memories.hasMore && rest > 0)
+  all.textContent = `Select all ${memories.total} matching`
+  byId('mem-bulk-confirm').hidden = true
+}
+
+/** Runs one bulk action on the ticked ids, in chunks the server accepts, and says what happened. */
+async function runBulk(action: string, ids: string[], extra: { tag?: string; confirm?: boolean } = {}) {
+  let done = 0
+  const failed: string[] = []
+  const reasons: string[] = []
+  try {
+    for (let i = 0; i < ids.length; i += BULK_CHUNK) {
+      const { status, body } = await postJson('/api/memory/bulk', { ids: ids.slice(i, i + BULK_CHUNK), action, ...extra })
+      const reply = body as { done?: number; results?: { id: string; ok: boolean; error?: string }[]; error?: string }
+      if (status !== 200) throw new Error(reply.error ?? `the server answered ${status}`)
+      done += reply.done ?? 0
+      for (const r of reply.results ?? []) if (!r.ok) {
+        failed.push(r.id)
+        if (r.error && reasons.length < 3 && !reasons.includes(r.error)) reasons.push(r.error)
+      }
+    }
+  } catch (err) {
+    if (err instanceof Expired) return
+    setStatus(`${BULK_WORD[action]} ${done}, then stopped: ${failure(err)}`, 'error')
+    await loadMemories()
+    return
+  }
+  const word = BULK_WORD[action]
+  setStatus(failed.length === 0 ? `${word} ${done} ${done === 1 ? 'memory' : 'memories'}.` : `${word} ${done}, ${failed.length} failed: ${reasons.join('; ')}`, failed.length === 0 ? 'ok' : 'error')
+  await loadMemories()
+  // Failed ones stay ticked so they can be tried again.
+  for (const id of failed) if (memories.rows.some(memory => memory.id === id)) memories.checked.add(id)
+  drawRows()
+  void loadHealth()
+}
+
+/** Every id the filters match (not just the loaded pages), up to a cap, for "Select all matching". */
+async function matchingIds(): Promise<string[]> {
+  const params = new URLSearchParams()
+  const owner = byId<HTMLSelectElement>('mem-owner').value
+  const q = byId<HTMLInputElement>('mem-filter').value.trim()
+  if (owner) params.set('owner', owner)
+  if (q) params.set('q', q)
+  if (memories.tag) params.set('tag', memories.tag)
+  if (memories.reach) params.set('reach', memories.reach)
+  if (memories.kind) params.set('kind', memories.kind)
+  params.set('state', memories.state)
+  params.set('limit', '1000')
+  const ids: string[] = []
+  for (let offset = 0; offset < 10000; offset += 1000) {
+    params.set('offset', String(offset))
+    const response = await api(`/api/memories?${params}`)
+    const body = await readJson<{ memories?: Memory[]; hasMore?: boolean }>(response)
+    if (!response.ok) throw new Error(`the server answered ${response.status}`)
+    ids.push(...(body.memories ?? []).map(memory => memory.id))
+    if (body.hasMore !== true) break
+  }
+  return ids
+}
+
+function wireBulk() {
+  byId('mem-more').addEventListener('click', () => void loadMemories(true))
+  byId('mem-bulk-clear').addEventListener('click', () => {
+    memories.checked.clear()
+    drawRows()
+  })
+  byId('mem-bulk-all').addEventListener('click', () => {
+    void matchingIds().then(
+      ids => {
+        for (const id of ids) memories.checked.add(id)
+        byId('mem-bulk-count').textContent = `${memories.checked.size} selected${ids.length >= 10000 ? ' (the first 10000)' : ''}`
+      },
+      err => setStatus(`Could not select them all: ${failure(err)}`, 'error'),
+    )
+  })
+  for (const button of byId('mem-bulk').querySelectorAll<HTMLButtonElement>('button[data-bulk]')) {
+    button.addEventListener('click', () => {
+      const action = button.dataset.bulk ?? ''
+      const ids = [...memories.checked]
+      if (ids.length === 0) return
+      if (action === 'add_tag') {
+        const tag = byId<HTMLInputElement>('mem-bulk-tag').value.trim()
+        if (!tag) return setStatus('Type the tag to add first.', 'error')
+        void runBulk(action, ids, { tag })
+      } else if (action === 'forget') {
+        const box = byId('mem-bulk-confirm')
+        const yes = el('button', `Forget ${ids.length} for good`, 'btn small danger')
+        yes.type = 'button'
+        yes.addEventListener('click', () => void runBulk('forget', ids, { confirm: true }))
+        const no = el('button', 'Cancel', 'btn small')
+        no.type = 'button'
+        no.addEventListener('click', () => (box.hidden = true))
+        box.replaceChildren(el('span', `Forget ${ids.length} ${ids.length === 1 ? 'memory' : 'memories'}? This cannot be undone. Retire is reversible. `), yes, no)
+        box.hidden = false
+      } else void runBulk(action, ids)
+    })
+  }
+}
+
 function wireMemories() {
   wireStateView()
+  wireBulk()
   byId('mem-owner').addEventListener('change', () => void loadMemories())
   byId('mem-sort').addEventListener('change', () => void loadMemories())
   byId('mem-tag').addEventListener('click', () => setTagFilter(''))
