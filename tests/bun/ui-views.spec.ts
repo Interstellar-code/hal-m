@@ -1596,7 +1596,7 @@ describe('QAPAGE R1: the page, read as a tree and a stylesheet', () => {
     expect(byIdIn(tree, 'map-card-colour').open).toBe(true)
     for (const id of ['map-card-links', 'map-card-know', 'map-card-layers', 'map-card-projects']) expect(byIdIn(tree, id).open).toBe(false)
     // 900px and narrower: one column, the canvas first, then the Back link and the selection card, the Overview, the live card, the legend, the rail's controls.
-    expect(flowOf(view, rules, [PHONE])).toEqual(['map-stage', 'map-back', 'map-inspector', 'map-overview', 'map-live-strip', 'map-legend', 'map-rail'])
+    expect(flowOf(view, rules, [PHONE])).toEqual(['map-stage', 'map-back', 'map-inspector', 'map-overview', 'map-live-strip', 'map-legend', 'map-rail', 'map-card-layout'])
     expect(styleOf(view, rules, 'flex-direction', [PHONE])).toBe('column')
     expect(styleOf(view, rules, 'flex-wrap', [PHONE])).toBe('nowrap')
     const stage = byIdIn(tree, 'map-stage')

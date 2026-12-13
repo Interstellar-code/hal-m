@@ -1182,8 +1182,9 @@ describe('GAL.3.a1/a3/a4: the Map page has the rail in order, the overlay contro
   const page = html.slice(html.indexOf('id="view-map"'), html.indexOf('id="view-memories"'))
   const at = (needle: string) => page.indexOf(needle)
 
-  test('the rail cards come in the order Layout, Colour by, Links, Knowledge, Activity layers, Projects, Topics', () => {
-    const order = ['id="map-layout"', 'id="map-colour"', 'id="map-spokes"', 'id="map-know"', 'id="map-layer-recall"', 'id="map-toggles"', 'id="map-topics-box"']
+  test('the rail cards come in the order Colour by, Links, Knowledge, Activity layers, Projects, Topics; Layout stands in the column beside the map', () => {
+    expect(at('class="map-side"')).toBeLessThan(at('id="map-layout"'))
+    const order = ['id="map-colour"', 'id="map-spokes"', 'id="map-know"', 'id="map-layer-recall"', 'id="map-toggles"', 'id="map-topics-box"']
     const places = order.map(at)
     expect(places.every(place => place > 0)).toBe(true)
     expect([...places].sort((a, b) => a - b)).toEqual(places)

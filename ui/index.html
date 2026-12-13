@@ -59,25 +59,6 @@
   <main id="view-map" class="main view map-view" hidden>
     <h1 class="sr-only">Memory map</h1>
     <aside class="map-rail" aria-label="Map controls">
-      <details id="map-card-layout" class="rail-card" open>
-        <summary class="rail-title">Layout</summary>
-        <div class="rail-body">
-        <div id="map-layout" class="segmented" role="group" aria-label="Layout">
-          <button type="button" class="seg-btn" data-layout="galaxy" aria-pressed="true">Galaxy</button>
-          <button type="button" class="seg-btn" data-layout="timeline" aria-pressed="false">Timeline</button>
-        </div>
-        <p id="map-meaning-hint" class="muted small" hidden>Turn on embeddings, then run /hal-m-embed apply</p>
-        <div id="map-range-box" class="range-box" hidden>
-          <span class="rail-sub">Time range</span>
-          <div id="map-range" class="segmented" role="group" aria-label="Time range">
-            <button type="button" class="seg-btn" data-range="7" aria-pressed="false">7 days</button>
-            <button type="button" class="seg-btn" data-range="30" aria-pressed="false">30 days</button>
-            <button type="button" class="seg-btn" data-range="all" aria-pressed="true">All</button>
-          </div>
-        </div>
-        </div>
-      </details>
-
       <details id="map-card-colour" class="rail-card legacy-only" open>
         <summary class="rail-title">Colour by</summary>
         <div class="rail-body">
@@ -150,6 +131,18 @@
         <div id="map-topics" class="rail-list"></div>
         </div>
       </details>
+      <div class="rail-tools solar-only">
+        <div id="solar-views" class="solar-views solar-only" role="group" aria-label="View" hidden></div>
+        <div class="rail-find">
+        <div class="stage-find">
+          <svg class="find-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+          <label for="map-find" class="sr-only">Find</label>
+          <input id="map-find" class="find-input" type="search" maxlength="80" placeholder="Find tag, project or label" autocomplete="off">
+          <span id="map-found" class="found muted small mono" aria-live="polite"></span>
+        </div>
+        <ul id="solar-find-results" class="find-results solar-only" role="listbox" aria-label="Find results" hidden></ul>
+        </div>
+      </div>
     </aside>
 
     <section class="map-centre" aria-label="3D memory map">
@@ -161,18 +154,10 @@
         <nav id="solar-path" class="path solar-path" aria-label="Map path" hidden></nav>
         <div id="map-tip" class="stage-tip legacy-only" hidden></div>
         <nav id="map-path" class="path legacy-only" aria-label="Path"></nav>
-        <div class="stage-find">
-          <svg class="find-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
-          <label for="map-find" class="sr-only">Find</label>
-          <input id="map-find" class="find-input" type="search" maxlength="80" placeholder="Find tag, project or label" autocomplete="off">
-          <span id="map-found" class="found muted small mono" aria-live="polite"></span>
-        </div>
-        <ul id="solar-find-results" class="find-results solar-only" role="listbox" aria-label="Find results" hidden></ul>
         <section id="solar-legend-left" class="legend-card legend-left solar-only" aria-label="Legend: bodies" hidden></section>
         <section id="solar-legend-right" class="legend-card legend-right solar-only" aria-label="Legend: belts, links and motion" hidden></section>
         <nav id="solar-tour" class="solar-tour solar-only" aria-label="Walk the solar system" hidden></nav>
         <p id="solar-hint" class="stage-hint solar-hint solar-only" hidden>Drag to orbit (see it from the top or below) · right-drag to pan · scroll to zoom · click a body to fly in</p>
-        <div id="solar-views" class="solar-views solar-only" role="group" aria-label="View" hidden></div>
         <p id="solar-live" class="sr-only" aria-live="polite"></p>
         <div class="stage-controls legacy-only">
           <button id="map-rotate" type="button" class="stage-btn" aria-pressed="true">Auto-rotate</button>
@@ -203,6 +188,25 @@
     </section>
 
     <div class="map-side">
+      <details id="map-card-layout" class="rail-card" open>
+        <summary class="rail-title">Layout</summary>
+        <div class="rail-body">
+        <div id="map-layout" class="segmented" role="group" aria-label="Layout">
+          <button type="button" class="seg-btn" data-layout="galaxy" aria-pressed="true">Galaxy</button>
+          <button type="button" class="seg-btn" data-layout="timeline" aria-pressed="false">Timeline</button>
+        </div>
+        <p id="map-meaning-hint" class="muted small" hidden>Turn on embeddings, then run /hal-m-embed apply</p>
+        <div id="map-range-box" class="range-box" hidden>
+          <span class="rail-sub">Time range</span>
+          <div id="map-range" class="segmented" role="group" aria-label="Time range">
+            <button type="button" class="seg-btn" data-range="7" aria-pressed="false">7 days</button>
+            <button type="button" class="seg-btn" data-range="30" aria-pressed="false">30 days</button>
+            <button type="button" class="seg-btn" data-range="all" aria-pressed="true">All</button>
+          </div>
+        </div>
+        </div>
+      </details>
+
       <aside id="map-overview" class="inspector legacy-only" aria-label="Overview"></aside>
 
       <section id="map-live-strip" class="live-strip" aria-label="Live activity">
