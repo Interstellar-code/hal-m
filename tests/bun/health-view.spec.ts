@@ -11,10 +11,12 @@ import { body, engineCall, ROOT, tempDir, toolCall } from './helpers'
 
 // ui/health.ts is DOM code (checked by ui/tsconfig.json): loaded by a path tsc does not follow.
 const health = (await import(join(ROOT, 'ui', 'health.ts'))) as Record<string, any>
-const { bytes, chartBars, chartText, coverageBars, coverageRows, dayBars, filterTables, heightClass, kpiTiles, kpis, parseHealth, projectRows, storageList, storageRows, storageSummary, tableFilterButtons, widthClass, embeddingsOn } = health
+const { bytes, chartBars, chartText, coverageBars, coverageRows, dayBars, filterTables, heightClass, kpiTiles, kpis, parseHealth, projectRows, storageList, storageRows, storageSummary, tableFilterOptions, widthClass, embeddingsOn } = health
 type HealthHost = { project: (owner: string) => unknown; openReview: () => void }
 
 const CLI = join(ROOT, 'engine', 'src', 'cli.ts')
+/** The body rows of a storage table (the header row left out). */
+const tableRows = (list: FakeNode[]): FakeNode[] => list[0]!.all().filter(n => n.tagName === 'tr').slice(1)
 const MARKUP = '<img src=x onerror=alert(1)>'
 const DAY = 86_400_000
 
@@ -95,7 +97,7 @@ describe('HEALTH 0.23: findings, levels, the stacked days, projects and storage 
     withDocumentSync(() => {
       const host = { project: (o: string) => Object.assign(fakeDocument.createElement('span'), { textContent: o }), openReview: () => {} }
       const two = projectRows(base, host, 2) as FakeNode[]
-      expect(two.map(r => r.texts().join('|'))).toEqual(['global|2 memories', 'p-a|5 memories'])
+      expect(two.map(r => r.texts().join('|'))).toEqual(['global|2| memories', 'p-a|5| memories'])
       expect(two[0]!.all().some(n => n.className.includes('bar-fill is-global'))).toBe(true)
       expect(two[1]!.all().some(n => n.className === 'bar-fill w20')).toBe(true)
     })
@@ -291,7 +293,7 @@ describe('VIEWS.2: the Health tab on a real store', () => {
     withDocumentSync(() => {
       const rows = coverageRows(data) as FakeNode[]
       expect(rows).toHaveLength(5)
-      expect(rows[0]!.texts().join('|')).toContain('Topic tags|3 of 5')
+      expect(rows[0]!.texts().join('|')).toContain('Topic tags|Watch|3 of 5')
       expect(rows[2]!.all().some(n => n.className.includes('bar-fill w0'))).toBe(true)
       expect(rows[0]!.all().some(n => n.className.includes('bar-fill w12'))).toBe(true)
       expect(rows[0]!.all().some(n => n.className.includes('cov-note small'))).toBe(true)
@@ -308,7 +310,7 @@ describe('VIEWS.2: the Health tab on a real store', () => {
     // The old 0.6.0 sentence is gone, and the text is the one the Map tab shows.
     expect(coverageBars(data).some((bar: { note: string }) => bar.note.includes('later version'))).toBe(false)
     withDocumentSync(() => {
-      expect((coverageRows(data) as FakeNode[])[2]!.texts().join('|')).toContain(`Embeddings (meaning search)|0 of 5|${hint}`)
+      expect((coverageRows(data) as FakeNode[])[2]!.texts().join('|')).toContain(`Embeddings (meaning search)|Info|0 of 5|${hint}`)
       expect((coverageRows(data, true) as FakeNode[])[2]!.texts().join('|')).toContain('Memories are placed by meaning.')
     })
     // Vectors in the store turn it on: the count, the share and the good mark come from the data.
@@ -390,7 +392,8 @@ describe('VIEWS.2: the Health tab on a real store', () => {
       expect(never.type).toBe('button')
       // Only spans inside the button (a div inside one is not valid HTML); same words as the plain tile.
       expect(never.all().slice(1).every(n => n.tagName === 'span')).toBe(true)
-      expect(never.all().some(n => n.className === 'lvl lvl-info')).toBe(true)
+      // The mockup's tiles carry no mark: the label is words only.
+      expect(never.all().some(n => n.className.startsWith('lvl'))).toBe(false)
       expect((kpiTiles(data) as FakeNode[]).map(t => t.className)).toEqual(['tile tile-ok', 'tile tile-info', `tile tile-${kpis(data)[2].level}`, 'tile tile-info', 'tile tile-ok'])
       expect(never.texts()).toEqual(['Never recalled', '2', '40% of all memories'])
       never.fire('click')
@@ -403,10 +406,13 @@ describe('VIEWS.2: the Health tab on a real store', () => {
   test('VIEWS.2.a1: projects and the storage rows; the Storage summary reads size and table counts', () => {
     withDocumentSync(() => {
       const projects = projectRows(data, host()) as FakeNode[]
-      expect(projects.map(r => r.texts().join('|')).sort()).toEqual(['global|1 memory', 'project-alpha-1a2b|3 memories', 'project-beta-9z8y|1 memory'])
+      expect(projects.map(r => r.texts().join('|')).sort()).toEqual(['global|1| memory', 'project-alpha-1a2b|3| memories', 'project-beta-9z8y|1| memory'])
+      // The storage table: a header (Table, Rows, State), then one row per table.
       const storage = storageList(data) as FakeNode[]
-      expect(storage[0]!.texts()).toEqual(['database file', bytes(data.storeSize)])
-      expect(storage[1]!.texts()).toEqual(['activity log', bytes(data.logSize)])
+      expect(storage).toHaveLength(1)
+      expect(storage[0]!.tagName).toBe('table')
+      expect(storage[0]!.texts().slice(0, 3)).toEqual(['Table', 'Rows', 'State'])
+      expect(tableRows(storage).map(r => r.texts()[0])).toEqual(data.tables.map((t: { name: string }) => t.name))
     })
     const rowsOfStorage = storageRows(data)
     expect(rowsOfStorage.find((r: { name: string }) => r.name === 'working_memory')).toMatchObject({ value: '5 rows', empty: false })
@@ -415,7 +421,7 @@ describe('VIEWS.2: the Health tab on a real store', () => {
     // A table that is empty by design is not counted in "N empty" (CRUD.4).
     const empty = data.tables.filter((t: { rows: number; name: string }) => t.rows === 0 && !Object.hasOwn(data.unusedByDesign, t.name)).length
     expect(empty).toBeGreaterThan(0)
-    expect(storageSummary(data)).toBe(`Storage · ${bytes(data.storeSize + data.logSize)} · ${data.tables.length} tables, ${empty} empty`)
+    expect(storageSummary(data)).toBe(`${bytes(data.storeSize + data.logSize)} · ${data.tables.length} tables, ${empty} empty`)
     expect(storageSummary({ ...data, tables: [{ name: 'one', rows: 0 }] })).toContain('1 table, 1 empty')
   })
 
@@ -430,16 +436,16 @@ describe('VIEWS.2: the Health tab on a real store', () => {
     expect(storageRows(data).find((r: { name: string }) => r.name === 'memoria_facts')).toMatchObject({ value: 'empty', byDesign: false })
     const tables = [{ name: 'gists', rows: 0 }, { name: 'plain', rows: 0 }, { name: 'full', rows: 2 }]
     const some = { ...data, tables, unusedByDesign: { gists: 'Written only by the sleep tool, which the plugin never exposes.', full: 'ignored: it has rows' } }
-    expect(storageSummary(some)).toBe(`Storage · ${bytes(data.storeSize + data.logSize)} · 3 tables, 1 empty`)
+    expect(storageSummary(some)).toBe(`${bytes(data.storeSize + data.logSize)} · 3 tables, 1 empty`)
     expect(storageRows(some).find((r: { name: string }) => r.name === 'full')).toMatchObject({ value: '2 rows', byDesign: false })
     withDocumentSync(() => {
       const empty = storageList(some, 'empty') as FakeNode[]
-      expect(empty.map(r => r.texts().join('|'))).toEqual(['gists|Written only by the sleep tool, which the plugin never exposes.|unused by design', 'plain|empty'])
-      expect((storageList(some, 'data') as FakeNode[]).map(r => r.texts()[0])).toEqual(['full'])
+      expect(tableRows(empty).map(r => r.texts().join('|'))).toEqual(['gists|0|Unused by design|Written only by the sleep tool, which the plugin never exposes.', 'plain|0|Empty'])
+      expect(tableRows(storageList(some, 'data') as FakeNode[]).map(r => r.texts()[0])).toEqual(['full'])
       // The reason is text: markup in it stays text.
       const hostile = storageList({ ...some, unusedByDesign: { gists: MARKUP } }, 'empty') as FakeNode[]
       expect(hostile[0]!.texts()).toContain(MARKUP)
-      expect(hostile[0]!.all().map(n => n.tagName).filter(tag => !['div', 'span'].includes(tag))).toEqual([])
+      expect(hostile[0]!.all().map(n => n.tagName).filter(tag => !['table', 'thead', 'tbody', 'tr', 'th', 'td', 'button', 'span'].includes(tag))).toEqual([])
     })
     // An older server sends no unusedByDesign: every empty table reads "empty" and counts.
     const old = parseHealth({ total: 1, tables: { working_memory: 1, gists: 0 } })
@@ -459,23 +465,22 @@ describe('VIEWS.2: the Health tab on a real store', () => {
     expect(filterTables([{ name: 'z', rows: 2 }], 'empty')).toEqual([])
     withDocumentSync(() => {
       const some = { ...data, tables }
-      // All: the two files and the three tables. Has data / Empty: tables only.
-      expect((storageList(some, 'all') as FakeNode[]).map(r => r.texts()[0])).toEqual(['database file', 'activity log', 'a', 'b', 'c'])
-      expect((storageList(some, 'data') as FakeNode[]).map(r => r.texts()[0])).toEqual(['a', 'c'])
-      expect((storageList(some, 'empty') as FakeNode[]).map(r => r.texts().join('|'))).toEqual(['b|empty'])
+      expect(tableRows(storageList(some, 'all') as FakeNode[]).map(r => r.texts()[0])).toEqual(['a', 'b', 'c'])
+      expect(tableRows(storageList(some, 'data') as FakeNode[]).map(r => r.texts()[0])).toEqual(['a', 'c'])
+      expect(tableRows(storageList(some, 'empty') as FakeNode[]).map(r => r.texts().join('|'))).toEqual(['b|0|Empty'])
+      // A column header sorts: Rows starts with the most rows.
+      const sorted = storageList(some, 'all', { column: 'rows', dir: 'desc' }) as FakeNode[]
+      expect(tableRows(sorted).map(r => r.texts()[0])).toEqual(['a', 'c', 'b'])
       const none = storageList({ ...some, tables: [{ name: 'a', rows: 3 }] }, 'empty') as FakeNode[]
       expect(none).toHaveLength(1)
       expect(none[0]!.texts()).toEqual(['No tables match.'])
       // The default is All.
-      expect(storageList(some)).toHaveLength(5)
-      // The filter buttons: aria-pressed toggles, the chosen one pressed, a click picks it.
-      const picked: string[] = []
-      const buttons = tableFilterButtons('data', (f: string) => picked.push(f)) as FakeNode[]
-      expect(buttons.map(b => b.textContent)).toEqual(['All', 'Has data', 'Empty'])
-      expect(buttons.map(b => b.attributes.get('aria-pressed'))).toEqual(['false', 'true', 'false'])
-      expect(buttons.every(b => b.className === 'seg-btn' && b.type === 'button')).toBe(true)
-      buttons[2]!.fire('click')
-      expect(picked).toEqual(['empty'])
+      expect(tableRows(storageList(some) as FakeNode[])).toHaveLength(3)
+      // The Show drop-down: All, Has data, Empty, the chosen one selected.
+      const options = tableFilterOptions('data') as FakeNode[]
+      expect(options.map(o => o.textContent)).toEqual(['All', 'Has data', 'Empty'])
+      expect(options.map(o => o.value)).toEqual(['all', 'data', 'empty'])
+      expect(options.map(o => o.selected)).toEqual([false, true, false])
     })
   })
 
@@ -515,11 +520,10 @@ describe('VIEWS.2: the Health tab on a real store', () => {
     expect(css).toMatch(/@media \(max-width: 760px\) \{\s*\.health-grid \{ grid-template-columns: minmax\(0, 1fr\); \}/)
     // 0.23.0: the system facts moved into the Health view (an aside), so the check runs to the next view.
     expect(html.slice(html.indexOf('id="view-health"'), html.indexOf('id="view-vocabulary"'))).not.toMatch(/\sstyle=|<script|\son\w+=/)
-    // Storage is a collapsed <details> with a summary (0.23.0: its words and its chips), a filter group and a scrolling list.
-    expect(html).toMatch(/<details id="health-storage-box">\s*<summary class="storage-summary"><span id="health-storage-summary">/)
-    expect(html).not.toMatch(/<details id="health-storage-box"[^>]*\sopen/)
-    expect(html).toMatch(/id="health-storage-filter" class="segmented" role="group"/)
-    expect(css).toMatch(/\.storage-list \{[^}]*max-height: 320px; overflow-y: auto/)
+    // Storage is a card with its own heading, the Show drop-down and the table's box (the table sorts by its header).
+    expect(html).toMatch(/<section class="card storage-card" aria-label="Storage">/)
+    expect(html).toMatch(/<select id="health-storage-filter" class="input" aria-label="Show tables">/)
+    expect(html).not.toMatch(/<details id="health-storage-box"/)
     expect(css).toMatch(/\.day\.is-off \.day-bar/)
     expect(css).toMatch(/\.cov-note\.is-done \{ color: var\(--muted\)/)
   })

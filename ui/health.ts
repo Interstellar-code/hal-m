@@ -1,4 +1,4 @@
-import { sortRows, type SortState } from './sort-table'
+import { sortHeaders, sortRows, type SortState } from './sort-table'
 // The Health tab (plan VIEWS.2; the mockup is design/Health.dc.html): how much of the
 // memory is used, how much is going stale, and which engine features are switched on.
 //
@@ -326,7 +326,7 @@ export function storageChips(data: HealthData): { empty: number; byDesign: numbe
 export function storageSummary(data: HealthData): string {
   // A table that is empty by design is not counted: it is not a fault.
   const empty = data.tables.filter(table => table.rows === 0 && !Object.hasOwn(data.unusedByDesign, table.name)).length
-  return `Storage · ${bytes(data.storeSize + data.logSize)} · ${plural(data.tables.length, 'table', 'tables')}, ${empty} empty`
+  return `${bytes(data.storeSize + data.logSize)} · ${plural(data.tables.length, 'table', 'tables')}, ${empty} empty`
 }
 
 // ---- Elements: createElement and textContent only ----
@@ -364,7 +364,7 @@ export function kpiTiles(data: HealthData, openReview?: () => void): HTMLElement
     const part = link ? 'span' : 'div'
     const tile = link ? el('button', undefined, `tile tile-link tile-${kpi.level}`) : el('div', undefined, `tile tile-${kpi.level}`)
     const label = el(part, undefined, 'tile-label')
-    label.append(levelMark(kpi.level), el('span', kpi.label))
+    label.append(el('span', kpi.label))
     tile.append(label, el(part, kpi.value, 'tile-value'), el(part, kpi.note, 'tile-note muted small'))
     if (link) {
       const button = tile as HTMLButtonElement
@@ -377,13 +377,14 @@ export function kpiTiles(data: HealthData, openReview?: () => void): HTMLElement
 }
 
 export function coverageRows(data: HealthData, meaning = false): HTMLElement[] {
+  const words: Record<Level, string> = { ok: 'OK', info: 'Info', watch: 'Watch', act: 'Act' }
   return coverageLevels(data, meaning).map(bar => {
-    // 0.23.0: a state mark first; a by-design row's bar is slate and a watch row's blue.
+    // A state dot, the name, the state word and the count; a by-design row's bar is slate and a watch row's gold.
     const row = el('div', undefined, `cov-row cov-${bar.byDesign ? 'design' : bar.level}`)
     const head = el('div', undefined, 'cov-head')
     const name = el('span', undefined, 'cov-name')
     name.append(levelMark(bar.level), el('span', bar.label))
-    head.append(name, el('span', bar.value, 'mono'))
+    head.append(name, el('span', bar.byDesign ? 'By design' : words[bar.level], 'cov-word'), el('span', bar.value, 'mono'))
     const track = el('div', undefined, 'bar cov-bar')
     track.append(el('span', undefined, `bar-fill ${widthClass(bar.pct)}`))
     row.append(head, track, el('span', bar.byDesign ? `By design: ${bar.note.charAt(0).toLowerCase()}${bar.note.slice(1)} Only saves since provenance began carry it.` : bar.note, bar.done ? 'cov-note is-done small' : bar.good ? 'cov-note is-good small' : 'cov-note small'))
@@ -417,39 +418,46 @@ export function projectRows(data: HealthData, host: HealthHost, limit = Infinity
     const bar = el('span', undefined, 'bar proj-bar')
     bar.setAttribute('aria-hidden', 'true')
     bar.append(el('span', undefined, `bar-fill ${owner.owner === 'global' ? 'is-global' : ''} ${widthClass((owner.count / most) * 100)}`.replace('  ', ' ')))
-    row.append(host.project(owner.owner), bar, el('span', plural(owner.count, 'memory', 'memories'), 'mono muted small'))
+    const count = el('span', undefined, 'mono proj-n')
+    count.append(el('span', String(owner.count)), el('span', ` ${owner.count === 1 ? 'memory' : 'memories'}`, 'sr-only'))
+    row.append(host.project(owner.owner), bar, count)
     return row
   })
 }
 
-/** The All | Has data | Empty buttons (a segmented control of aria-pressed toggles). */
-export function tableFilterButtons(selected: TableFilter, pick: (filter: TableFilter) => void): HTMLElement[] {
+/** The Show drop-down options: All, Has data, Empty. */
+export function tableFilterOptions(selected: TableFilter): HTMLOptionElement[] {
   return TABLE_FILTERS.map(({ id, label }) => {
-    const button = el('button', label, 'seg-btn')
-    button.type = 'button'
-    button.dataset.filter = id
-    button.setAttribute('aria-pressed', String(id === selected))
-    button.addEventListener('click', () => pick(id))
-    return button
+    const option = el('option', label)
+    option.value = id
+    option.selected = id === selected
+    return option
   })
 }
 
-/** The storage list. All: the two files, then every table. Has data / Empty: only the tables that match, or one line when none do. */
-export function storageList(data: HealthData, filter: TableFilter = 'all', sort?: SortState): HTMLElement[] {
-  const rows = storageRows(data)
-  const found = filterTables(
-    data.tables.map((table, index) => ({ ...rows[index + 2]!, rows: table.rows })),
-    filter,
-  )
-  const tables = sort === undefined ? found : sortRows(found, sort, (row, column) => (column === 'rows' ? row.rows : row.name))
-  if (filter !== 'all' && tables.length === 0) return [el('p', 'No tables match.', 'muted small')]
-  return [...(filter === 'all' ? rows.slice(0, 2) : []), ...tables].map(row => {
-    const item = el('div', undefined, 'list-row')
-    // Empty by design reads as a note, not a warning: the reason sits under the name.
-    const name = el('span', undefined, 'storage-name')
-    name.append(el('span', row.name, 'mono small'))
-    if (row.byDesign) name.append(el('span', row.reason, 'muted small storage-reason'))
-    item.append(name, el('span', row.value, row.byDesign ? 'small muted' : row.empty ? 'small is-stale' : 'small'))
-    return item
-  })
+/** The storage table: Table, Rows and State for each table, sortable by column header; one line when no table matches the filter. */
+export function storageList(data: HealthData, filter: TableFilter = 'all', sort?: SortState, change?: (next: SortState) => void): HTMLElement[] {
+  const all = storageRows(data).slice(2).map((row, index) => ({ ...row, rows: data.tables[index]!.rows }))
+  const found = filterTables(all, filter)
+  const state = (row: (typeof all)[number]) => (row.rows > 0 ? 'Has data' : row.byDesign ? 'Unused by design' : 'Empty')
+  const shown = sort === undefined || sort.column === '' ? found : sortRows(found, sort, (row, column) => (column === 'rows' ? row.rows : column === 'state' ? state(row) : row.name))
+  if (shown.length === 0) return [el('p', 'No tables match.', 'muted small storage-none')]
+  const table = el('table', undefined, 'storage-table')
+  const head = el('tr')
+  const now = sort ?? { column: '', dir: 'asc' as const }
+  head.append(...sortHeaders([{ column: 'name', label: 'Table' }, { column: 'rows', label: 'Rows', first: 'desc' }, { column: 'state', label: 'State' }], now, change ?? (() => {})))
+  const thead = el('thead')
+  thead.append(head)
+  const body = el('tbody')
+  for (const row of shown) {
+    const tr = el('tr')
+    // Empty by design reads as a note, not a warning: the reason sits beside the state.
+    const status = el('td', undefined, row.rows > 0 ? 'st-data' : row.byDesign ? 'st-design' : 'st-empty')
+    status.append(el('span', state(row)))
+    if (row.byDesign) status.append(el('span', row.reason, 'muted small storage-reason'))
+    tr.append(el('td', row.name, 'mono small'), el('td', String(row.rows), 'mono small'), status)
+    body.append(tr)
+  }
+  table.append(thead, body)
+  return [table]
 }

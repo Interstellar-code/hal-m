@@ -62,10 +62,9 @@ import {
   levelMark as healthLevelMark,
   parseHealth,
   projectRows as healthProjectRows,
-  storageChips as healthStorageChips,
   storageList,
   storageSummary,
-  tableFilterButtons,
+  tableFilterOptions,
   verdict as healthVerdict,
   type HealthData,
   type HealthHost,
@@ -108,7 +107,7 @@ import { startTheme, type ThemeMode } from './theme'
 import { parseSettings, type BrowserPrefs, type SettingsHost } from './settings'
 import { drawPage, newPageView, refreshPage } from './settings-page'
 import { baseUrl, drawMcp, loadKeys, loginErrorText, newMcpState, parseSession, retryAfterSeconds, type McpHost } from './server-mode'
-import { sortButtons, type SortState } from './sort-table'
+import { type SortState } from './sort-table'
 import { closeSheet, openSheet, wireSheet } from './sheet'
 import { installHelp } from './help'
 import {
@@ -1699,34 +1698,26 @@ const healthHost: HealthHost = {
 /** Projects shown before "▸ n more". */
 const HEALTH_PROJECTS = 5
 
-/** The board: the verdict, the counts by level, and the first three findings that are not ok, each with its one button. */
+/** The board: the verdict, the counts by level, and every finding (worst first) with its one button. */
 function drawHealthBoard(data: HealthData) {
   const board = maybe('health-board')
   if (board === null) return
   const list = healthFindings(data, embeddingsOn)
-  byId('health-verdict').replaceChildren(healthLevelMark(list.some(f => f.level === 'act') ? 'act' : list.some(f => f.level === 'watch') ? 'watch' : 'ok'), el('span', healthVerdict(list)))
-  const counts = byId('health-counts')
-  counts.replaceChildren()
-  const words: Record<string, string> = { act: 'act', watch: 'watch', ok: 'ok', info: 'note' }
-  for (const level of ['act', 'watch', 'info', 'ok'] as const) {
-    const n = list.filter(f => f.level === level).length
-    if (n === 0) continue
-    const chip = el('span', undefined, `board-count c-${level}`)
-    chip.append(healthLevelMark(level), el('span', `${n} ${words[level]}`))
-    counts.append(chip)
-  }
+  byId('health-verdict').textContent = healthVerdict(list)
+  const n = (level: string) => list.filter(f => f.level === level).length
+  byId('health-counts').textContent = `${n('act')} to act on · ${n('watch')} to watch · ${n('info')} info · ${n('ok')} fine`
   const open: Record<string, (() => void) | undefined> = { settings: healthHost.openSettings, review: healthHost.openReview, knowledge: healthHost.openKnowledge }
-  const rows = list.filter(f => f.level !== 'ok').slice(0, 3)
+  const words: Record<string, string> = { act: 'Act', watch: 'Watch', info: 'Info', ok: 'OK' }
   byId('health-findings').replaceChildren(
-    ...(rows.length === 0 ? [el('li', 'Nothing needs you right now.', 'finding muted')] : []),
-    ...rows.map((finding, i) => {
+    ...(list.length === 0 ? [el('li', 'Nothing to check yet.', 'finding muted')] : []),
+    ...list.map(finding => {
       const li = el('li', undefined, `finding f-${finding.level}`)
       const text = el('div', undefined, 'finding-text')
-      text.append(el('p', finding.title, 'finding-title'), ...(finding.detail ? [el('p', finding.detail, 'muted small')] : []))
-      li.append(el('span', String(i + 1), 'finding-n mono muted'), healthLevelMark(finding.level), text)
+      text.append(el('p', finding.title, 'finding-title'), ...(finding.detail ? [el('p', finding.detail, 'finding-detail')] : []))
+      li.append(healthLevelMark(finding.level), el('span', words[finding.level], 'finding-word'), text)
       const act = finding.action === '' ? undefined : open[finding.action]
       if (act) {
-        const button = el('button', finding.actionLabel, finding.level === 'act' ? 'btn primary small' : 'btn small')
+        const button = el('button', finding.actionLabel, 'btn small')
         button.type = 'button'
         button.addEventListener('click', act)
         li.append(button)
@@ -1743,7 +1734,7 @@ export function drawHealth() {
   const now = Date.now()
   drawHealthBoard(data)
   const checked = maybe('health-checked')
-  if (checked) checked.textContent = `checked ${clock(new Date(healthView.checked || now).toISOString()).slice(0, 5)}`
+  if (checked) checked.textContent = `Checked ${clock(new Date(healthView.checked || now).toISOString()).slice(0, 5)}`
   byId('health-kpis').replaceChildren(...healthKpiTiles(data, healthHost.openReview))
   byId('health-coverage').replaceChildren(...coverageRows(data, embeddingsOn))
   const days = dayBars(data, now)
@@ -1761,13 +1752,7 @@ export function drawHealth() {
     more.hidden = healthView.allProjects || rest.length === 0
     more.textContent = rest.length === 0 ? '' : `▸ ${rest.length} more, ${Math.min(...rest.map(r => r.count))}–${Math.max(...rest.map(r => r.count))} each`
   }
-  // Storage is a collapsed <details>; its filter redraws only the list, so the open state stays.
   byId('health-storage-summary').textContent = storageSummary(data)
-  const chips = maybe('health-storage-chips')
-  if (chips) {
-    const c = healthStorageChips(data)
-    chips.replaceChildren(el('span', `${c.empty} empty`, c.empty > 0 ? 'chip is-warn' : 'chip'), el('span', `${c.withData} with data`, 'chip'), el('span', `unused by design ${c.byDesign}`, 'chip muted'))
-  }
   drawStorage()
   tabStatus('health', '')
   byId('health-body').hidden = false
@@ -1776,19 +1761,19 @@ export function drawHealth() {
 function drawStorage() {
   const data = healthView.data
   if (data === null) return
-  byId('health-storage-filter').replaceChildren(
-    ...tableFilterButtons(healthView.tables, filter => {
-      healthView.tables = filter
-      drawStorage()
-    }),
-  )
-  byId('health-storage-filter').append(
-    ...sortButtons([{ column: 'name', label: 'Name' }, { column: 'rows', label: 'Rows', first: 'desc' }], healthView.sort ?? { column: '', dir: 'asc' }, next => {
+  const filter = byId<HTMLSelectElement>('health-storage-filter')
+  filter.replaceChildren(...tableFilterOptions(healthView.tables))
+  filter.value = healthView.tables
+  filter.onchange = () => {
+    healthView.tables = filter.value as TableFilter
+    drawStorage()
+  }
+  byId('health-storage').replaceChildren(
+    ...storageList(data, healthView.tables, healthView.sort ?? undefined, next => {
       healthView.sort = next
       drawStorage()
     }),
   )
-  byId('health-storage').replaceChildren(...storageList(data, healthView.tables, healthView.sort ?? undefined))
 }
 
 export async function loadHealthReport() {

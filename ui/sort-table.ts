@@ -33,3 +33,20 @@ export function sortButtons(columns: readonly { column: string; label: string; f
     return button
   })
 }
+
+/** Table header cells (th with aria-sort) holding a sort button each; a press calls `change` with the new state. */
+export function sortHeaders(columns: readonly { column: string; label: string; first?: 'asc' | 'desc' }[], state: SortState, change: (next: SortState) => void): HTMLTableCellElement[] {
+  return columns.map(({ column, label, first }) => {
+    const cell = document.createElement('th')
+    cell.scope = 'col'
+    const on = state.column === column
+    cell.setAttribute('aria-sort', on ? (state.dir === 'asc' ? 'ascending' : 'descending') : 'none')
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = 'th-btn'
+    button.textContent = on ? `${label} ${state.dir === 'asc' ? '↑' : '↓'}` : label
+    button.addEventListener('click', () => change(nextSort(state, column, first)))
+    cell.append(button)
+    return cell
+  })
+}
