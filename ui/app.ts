@@ -107,6 +107,7 @@ import { isClaudeRecall, isOtherAppsRecall } from './recalls'
 import { startTheme, type ThemeMode } from './theme'
 import { drawGroups, drawQuick as drawSettingsQuick, drawRail as drawSettingsRail, drawTop, newView, parseSettings, type BrowserPrefs, type SettingsData, type SettingsHost } from './settings'
 import { baseUrl, drawMcp, loadKeys, loginErrorText, newMcpState, parseSession, retryAfterSeconds, type McpHost } from './server-mode'
+import { sortButtons, type SortState } from './sort-table'
 import { closeSheet, openSheet, wireSheet } from './sheet'
 import {
   chooseMode,
@@ -1683,7 +1684,7 @@ export function forgetById(id: string, done: (error?: string) => void) {
 }
 
 // 0.23.0: `allProjects` shows every project row (else the 5 largest); `checked` is when the report was read.
-const healthView = { data: null as HealthData | null, tables: 'all' as TableFilter, allProjects: false, checked: 0 }
+const healthView = { data: null as HealthData | null, tables: 'all' as TableFilter, allProjects: false, checked: 0, sort: null as SortState | null }
 const healthHost: HealthHost = {
   project: owner => project(owner, 'project own'),
   openReview: () => show('review'),
@@ -1776,7 +1777,13 @@ function drawStorage() {
       drawStorage()
     }),
   )
-  byId('health-storage').replaceChildren(...storageList(data, healthView.tables))
+  byId('health-storage-filter').append(
+    ...sortButtons([{ column: 'name', label: 'Name' }, { column: 'rows', label: 'Rows', first: 'desc' }], healthView.sort ?? { column: '', dir: 'asc' }, next => {
+      healthView.sort = next
+      drawStorage()
+    }),
+  )
+  byId('health-storage').replaceChildren(...storageList(data, healthView.tables, healthView.sort ?? undefined))
 }
 
 export async function loadHealthReport() {

@@ -1,3 +1,4 @@
+import { sortRows, type SortState } from './sort-table'
 // The Health tab (plan VIEWS.2; the mockup is design/Health.dc.html): how much of the
 // memory is used, how much is going stale, and which engine features are switched on.
 //
@@ -434,12 +435,13 @@ export function tableFilterButtons(selected: TableFilter, pick: (filter: TableFi
 }
 
 /** The storage list. All: the two files, then every table. Has data / Empty: only the tables that match, or one line when none do. */
-export function storageList(data: HealthData, filter: TableFilter = 'all'): HTMLElement[] {
+export function storageList(data: HealthData, filter: TableFilter = 'all', sort?: SortState): HTMLElement[] {
   const rows = storageRows(data)
-  const tables = filterTables(
+  const found = filterTables(
     data.tables.map((table, index) => ({ ...rows[index + 2]!, rows: table.rows })),
     filter,
   )
+  const tables = sort === undefined ? found : sortRows(found, sort, (row, column) => (column === 'rows' ? row.rows : row.name))
   if (filter !== 'all' && tables.length === 0) return [el('p', 'No tables match.', 'muted small')]
   return [...(filter === 'all' ? rows.slice(0, 2) : []), ...tables].map(row => {
     const item = el('div', undefined, 'list-row')
