@@ -967,7 +967,7 @@ describe('VIEWS R2: the Knowledge and Health glue in app.ts', () => {
     await app.loadReview()
     const rows = () => byId('review-rows').children as AppNode[]
     // 0.22.0: the text cell holds the title, the rest and the reason chips; the label is the memory's text without the chips.
-    const label = (row: AppNode) => ((row.children[0] as AppNode).children as AppNode[]).filter(part => !part.className?.includes('why-chips')).map(part => part.textContent).join('')
+    const label = (row: AppNode) => ((row.children[0] as AppNode).children as AppNode[]).filter(part => !part.className?.includes('why-chips') && !part.className?.includes('rv-tags')).map(part => part.textContent).join('')
     const lastFocus = () => focused.at(-1)
     // Three memories never recalled; the fourth too (its knowledge does not count as a recall).
     expect(rows().map(label)).toEqual(['fourth note, forgotten from Memories', 'third never recalled note', 'second never recalled note', 'first never recalled note'])
@@ -1039,8 +1039,8 @@ describe('VIEWS R2: the Knowledge and Health glue in app.ts', () => {
     const before = reviews().length
     await app.loadReview()
     expect(reviews()).toHaveLength(before + 1)
-    const buttons = () => (byId('review-filters').children as AppNode[]).map(button => button)
-    const pick = (name: string) => buttons().find(button => button.dataset.filter === name)!.fire('click')
+    const pickQueue = (name: string) => { const select = ((byId('review-filters').children as AppNode[])[0]!.children as AppNode[]).find(n => n.tagName === 'select')!; select.value = name; select.fire('change') }
+    const pick = pickQueue
     pick('retire')
     pick('notlive')
     pick('never')
@@ -1079,7 +1079,8 @@ describe('VIEWS R2: the Knowledge and Health glue in app.ts', () => {
   test('item 3: a failed retire keeps the row and says why (the server\'s words); the retry succeeds and the row leaves', async () => {
     const fresh = body((await engineCall(CLI, store, 'project-glue-1a2b', [toolCall(1, 'mnemopi_remember', { content: 'fifth note' })])).get(1)) as { memory_id: string }
     await app.loadReview()
-    const pickNever = () => (byId('review-filters').children as AppNode[]).find(button => button.dataset.filter === 'never')!.fire('click')
+    const pickQueue = (name: string) => { const select = ((byId('review-filters').children as AppNode[])[0]!.children as AppNode[]).find(n => n.tagName === 'select')!; select.value = name; select.fire('change') }
+    const pickNever = () => pickQueue('never')
     pickNever()
     const row = (byId('review-rows').children as AppNode[]).find(node => node.dataset.id === fresh.memory_id)!
     const [, ask, yes] = row.buttons()
@@ -1099,7 +1100,8 @@ describe('VIEWS R2: the Knowledge and Health glue in app.ts', () => {
   })
 
   test('#30: a failed queue reload keeps the last lists but says the refresh failed; the next good load clears the note', async () => {
-    const pick = (name: string) => (byId('review-filters').children as AppNode[]).find(button => button.dataset.filter === name)!.fire('click')
+    const pickQueue = (name: string) => { const select = ((byId('review-filters').children as AppNode[])[0]!.children as AppNode[]).find(n => n.tagName === 'select')!; select.value = name; select.fire('change') }
+    const pick = pickQueue
     mode = 'real'
     await app.loadReview()
     pick('notlive')
@@ -1220,7 +1222,8 @@ describe('VIEWS R2: the Knowledge and Health glue in app.ts', () => {
   test('QAPAGE item 7b: the "Retired memory" status goes when the tab changes', async () => {
     await memoryWithKnowledge('status check memory')
     await app.loadReview()
-    ;(byId('review-filters').children as AppNode[]).find(button => button.dataset.filter === 'never')!.fire('click')
+    ;(((byId('review-filters').children as AppNode[])[0]!.children as AppNode[]).find(n => n.tagName === 'select')!).value = 'never'
+    ;(((byId('review-filters').children as AppNode[])[0]!.children as AppNode[]).find(n => n.tagName === 'select')!).fire('change')
     const row = byId('review-rows').children[0] as AppNode
     const [, ask, yes] = row.buttons()
     ask!.fire('click')

@@ -329,30 +329,21 @@ export type ReviewHost = {
 /** The short chip labels (0.22.0); REVIEW_FILTERS keeps the long ones for the banner and older callers. */
 const SHORT: Record<ReviewFilter, string> = { never: 'Never recalled', untagged: 'No tags', stale: `Cold ${STALE_DAYS} days`, low: 'Low importance', retire: 'Retire candidates', notlive: 'Not live' }
 
-/**
- * The filter buttons (aria-pressed toggles), each with its count. 0.22.0: in two groups, "Needs a look" (a count over 0:
- * an amber badge, ash for Not live) and "Clear" (a dashed outline and ✓ 0), each group led by its label.
- */
-export function filterButtons(counts: Record<ReviewFilter, number>, selected: ReviewFilter, pick: (filter: ReviewFilter) => void): HTMLElement[] {
-  const button = (id: ReviewFilter, label: string) => {
-    const clear = counts[id] === 0
-    const b = el('button', undefined, `seg-btn q${clear ? ' q-clear' : id === 'notlive' ? ' q-ash' : ''}`)
-    b.type = 'button'
-    b.dataset.filter = id
-    b.title = REVIEW_FILTERS.find(f => f.id === id)?.label ?? label
-    b.setAttribute('aria-pressed', String(id === selected))
-    b.append(el('span', label), el('span', clear ? ' ✓ 0' : ` ${counts[id]}`, 'mono q-n'))
-    b.addEventListener('click', () => pick(id))
-    return b
+/** The Queue drop-down: one option per queue with its count (Clear ones read "0"); a change picks it. */
+export function filterSelect(counts: Record<ReviewFilter, number>, selected: ReviewFilter, pick: (filter: ReviewFilter) => void): HTMLElement[] {
+  const label = el('label', undefined, 'rv-queue')
+  const select = el('select', undefined, 'input')
+  select.setAttribute('aria-label', 'Queue')
+  for (const { id } of REVIEW_FILTERS) {
+    const option = el('option', `${SHORT[id]} (${counts[id]})`)
+    option.value = id
+    option.title = REVIEW_FILTERS.find(f => f.id === id)?.label ?? SHORT[id]
+    select.append(option)
   }
-  const look = REVIEW_FILTERS.filter(({ id }) => counts[id] > 0)
-  const clear = REVIEW_FILTERS.filter(({ id }) => counts[id] === 0)
-  return [
-    ...(look.length > 0 ? [el('span', 'Needs a look', 'q-label')] : []),
-    ...look.map(({ id }) => button(id, SHORT[id])),
-    ...(clear.length > 0 ? [el('span', 'Clear', `q-label${look.length > 0 ? ' q-sep' : ''}`)] : []),
-    ...clear.map(({ id }) => button(id, SHORT[id])),
-  ]
+  select.value = selected
+  select.addEventListener('change', () => pick(select.value as ReviewFilter))
+  label.append(el('span', 'Queue', 'rv-queue-label'), select)
+  return [label]
 }
 
 /** The reason chips of a row: amber why, blue context, violet link. */
@@ -363,7 +354,7 @@ export function chipRow(reasons: readonly Reason[]): HTMLElement {
 }
 
 /** The text cell: the title in bold and the rest muted (or the plain text), then the reason chips. */
-function textCell(text: string, reasons: readonly Reason[]): HTMLElement {
+function textCell(text: string, reasons: readonly Reason[], tags?: readonly string[]): HTMLElement {
   const td = el('td', undefined, 'know-text rv-text')
   if (text === '') td.append(el('span', '(no text)'))
   else {
@@ -371,6 +362,7 @@ function textCell(text: string, reasons: readonly Reason[]): HTMLElement {
     if (title !== '') td.append(el('span', title, 'rv-title'))
     td.append(el('span', rest, title === '' ? 'rv-rest rv-plain' : 'rv-rest'))
   }
+  if (tags !== undefined) td.append(el('div', tags.length > 0 ? tags.join(' · ') : 'No tags', 'rv-tags'))
   if (reasons.length > 0) td.append(chipRow(reasons))
   return td
 }
@@ -473,7 +465,8 @@ export function reviewRow(memory: ReviewMemory, host: ReviewHost, removed: () =>
   const recalls = el('td', undefined, 'small')
   recalls.append(el('span', recalled))
   if (memory.importance !== null) recalls.append(el('span', `importance ${memory.importance.toFixed(1)}`, 'rv-imp muted'))
-  tr.append(textCell(memory.text, reasonChips(memory, host.now())), project, el('td', agoText(memory.created, host.now()) || 'unknown', 'small'), recalls, retireCell(memory, host, removed))
+  const text = textCell(memory.text, reasonChips(memory, host.now()), memory.tags)
+  tr.append(text, project, el('td', agoText(memory.created, host.now()) || 'unknown', 'small'), recalls, retireCell(memory, host, removed))
   return tr
 }
 

@@ -73,7 +73,7 @@ import {
 import {
   candidateRow,
   doneRow,
-  filterButtons,
+  filterSelect,
   GRACE_DAYS,
   graceEnds,
   groupByOwner,
@@ -1968,26 +1968,9 @@ function reviewRows(live: readonly ReviewMemory[], filter: RowFilter, now: numbe
   return reviewList(live, filter, now, reviewView.showNew ? 0 : GRACE_DAYS).filter(row => kept[row.id] === undefined)
 }
 
-/** Rows grouped by project when the list spans more than one: a heading, the first GROUP_SHOW rows, then "▸ n more". */
-function groupedReviewRows<T extends { owner: string; id: string }>(list: readonly T[], cols: number, row: (item: T, index: number) => HTMLElement, note: (items: readonly T[]) => string = () => ''): HTMLElement[] {
-  const groups = groupByOwner(list)
-  if (groups.length <= 1) return list.map(row)
-  const out: HTMLElement[] = []
-  let index = 0
-  for (const group of groups) {
-    out.push(groupHead(group.owner, group.items.length, cols, reviewHost, note(group.items)))
-    const all = reviewView.openGroups.has(group.owner)
-    const shown = all ? group.items : group.items.slice(0, GROUP_SHOW)
-    for (const item of shown) out.push(row(item, index++))
-    if (shown.length < group.items.length)
-      out.push(
-        moreRow(group.owner, group.items.length - shown.length, cols, () => {
-          reviewView.openGroups.add(group.owner)
-          drawReview()
-        }, ownerName),
-      )
-  }
-  return out
+/** The review rows, flat as in the mockup (the Project column names the owner). */
+function groupedReviewRows<T extends { owner: string; id: string }>(list: readonly T[], _cols: number, row: (item: T, index: number) => HTMLElement, _note: (items: readonly T[]) => string = () => ''): HTMLElement[] {
+  return list.map(row)
 }
 
 /** The sentence under the filters when the review queue is not there (yet): still loading, or why it failed. */
@@ -2124,7 +2107,7 @@ export function drawReview() {
   const candidates = (queue?.candidates ?? []).filter(row => kept[row.id] === undefined)
   const counts = reviewCounts(live.filter(row => kept[row.id] === undefined), now, { retire: candidates.length, notlive: queue?.notLive.length ?? 0 }, reviewView.showNew ? 0 : GRACE_DAYS)
   byId('review-filters').replaceChildren(
-    ...filterButtons(counts, filter, pick => {
+    ...filterSelect(counts, filter, pick => {
       reviewView.filter = pick
       drawReview()
     }),

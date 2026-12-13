@@ -2153,3 +2153,26 @@ textarea.mcp-text { white-space: pre-wrap; resize: vertical; background: var(--f
 .st-diff { margin: 0; padding: 0; list-style: none; font-size: 13px; }
 .st-diff li { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 0; }
 .st-buttons { display: flex; gap: 8px; }
+
+/* Review (the approved mockup): a Queue select, the new-ones switch at the right, a plain card and a flat table. */
+.rv-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.rv-queue { display: inline-flex; align-items: center; gap: 8px; }
+.rv-queue-label { font-size: 13px; color: var(--muted); }
+.rv-queue .input { min-height: 36px; }
+.rv-new { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text); cursor: pointer; }
+.rv-banner { border-left: 1px solid var(--line); border-radius: 12px; }
+.rv-why { font-weight: 600; }
+.rv-tags { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.rv-table .why-chip.t-why { display: none; }
+.rv-table th { font-size: 12px; font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--muted); }
+.rv-table td { padding-top: 9px; padding-bottom: 9px; }
+.rv-table .row-actions > .btn.small:first-child { display: none; }
+.rv-table .rv-imp { display: none; }
+.rv-table .col-project .chip, .rv-table .col-project .pill, .rv-table .col-project > * { background: none; border: 0; padding: 0; border-radius: 0; font-size: 13px; font-weight: 400; color: var(--text); }
+.rv-table .col-project > * > .dot, .rv-table .col-project .swatch { display: none; }
+#review-box.card { padding: 0; overflow: hidden; }
+#review-box .table-wrap { border: 0; }
+#review-box .mem-foot { background: none; padding: 8px 12px; font-size: 12px; }
+#review-box .mem-keys kbd { border: 0; background: none; padding: 0; box-shadow: none; font: inherit; }
+.rv-table .why-chips .why-chip.t-why { display: none; }
+.rv-table .col-project * { background: none; border: 0; box-shadow: none; padding: 0; border-radius: 0; font-weight: 400; color: var(--text); }

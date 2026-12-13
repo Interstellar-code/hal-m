@@ -485,13 +485,15 @@
       <button id="review-retry" class="btn" type="button" hidden>Try again</button>
     </div>
     <div id="review-body" class="review-body" hidden>
-      <div id="review-filters" class="triage" role="group" aria-label="What to review"></div>
+      <div class="rv-top">
+        <div id="review-filters" class="triage"></div>
+        <label id="review-new-box" class="rv-new"><input id="review-new" type="checkbox" checked> <span>Show new ones</span></label>
+      </div>
       <div class="rv-banner">
         <div class="rv-banner-text">
           <p id="review-why" class="rv-why"></p>
           <p id="review-text" class="muted small"></p>
         </div>
-        <label id="review-new-box" class="switch"><input id="review-new" type="checkbox" checked> <span>Show new ones</span></label>
       </div>
       <div id="review-progress" class="rv-progress" hidden></div>
       <section id="review-done-box" class="card rv-done-box" aria-label="Done in this pass" hidden>
