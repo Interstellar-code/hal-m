@@ -4254,14 +4254,16 @@ function setEmbeddings(on: boolean) {
 
 // 0.19.0: the sort and the facet filter (both on the page, no new search), the reply's time and the owner searched.
 let searchSort: HitSort = 'rank'
-let searchFacet: { facet: HitFacet; value: string } | null = null
+let searchFacets: Partial<Record<HitFacet, string>> = {}
+const facetsOn = () => Object.keys(searchFacets).length > 0
 let searchMs: number | undefined
 let searchOwnerAsked = ''
 let searchRecent: string[] = []
 
 /** The hits as shown: the facet filter, then the sort. */
 function visibleHits(): Hit[] {
-  const filtered = searchFacet === null ? searchHits : searchHits.filter(hit => facetValue(hit, searchFacet!.facet) === searchFacet!.value)
+  const picked = Object.entries(searchFacets) as [HitFacet, string][]
+  const filtered = picked.length === 0 ? searchHits : searchHits.filter(hit => picked.every(([facet, value]) => facetValue(hit, facet) === value))
   return sortHits(filtered, searchSort)
 }
 
@@ -4304,7 +4306,7 @@ function drawSearchHead() {
   if (searchHits.length === 0) return
   const list = visibleHits()
   let text = resultHead(searchHits.length, searchQuery, noteMode, searchMs)
-  if (searchFacet !== null) text += ` · ${list.length} shown`
+  if (facetsOn()) text += ` · ${list.length} shown`
   else if (searchShown < list.length) text += ` · showing ${searchShown}`
   if (noteSkipped > 0) text += ` · the ${noteSkipped} smallest projects were not searched`
   note.textContent = text
@@ -4330,40 +4332,57 @@ function drawSearchHead() {
 
 const KIND_WORD = (kind: string) => (kind === 'unknown' ? 'Unknown' : kind[0]!.toUpperCase() + kind.slice(1))
 
-/** The aside: hits counted by project, kind and how they matched; a click filters the list (a second click clears). */
+/** The facet drop-downs (project, kind, how they matched, each counted over all the hits) and the score help beside the results. */
 function drawSearchAside() {
   const aside = byId('search-aside')
   aside.hidden = searchHits.length === 0
-  if (searchHits.length === 0) return
-  const pick = (facet: HitFacet, value: string) => () => {
-    searchFacet = searchFacet?.facet === facet && searchFacet.value === value ? null : { facet, value }
+  const bar = byId('search-facets')
+  if (searchHits.length === 0) {
+    bar.hidden = true
+    return
+  }
+  // One drop-down per facet, each counted over all the hits; choosing a value filters the list, "Any" clears it.
+  const dropdown = (facet: HitFacet, label: string, entries: [string, number][], text: (value: string) => string) => {
+    const wrap = el('label', undefined, 'field-inline')
+    wrap.append(el('span', label, 'sr-only'))
+    const select = el('select', undefined, 'input')
+    select.setAttribute('aria-label', label)
+    const any = el('option', `${label}: any`)
+    any.value = ''
+    select.append(any)
+    for (const [value, count] of entries) {
+      const option = el('option', `${text(value)} · ${count}`)
+      option.value = value
+      select.append(option)
+    }
+    select.value = searchFacets[facet] ?? ''
+    select.addEventListener('change', () => {
+      if (select.value === '') delete searchFacets[facet]
+      else searchFacets[facet] = select.value
+      drawSearchAside()
+      drawHits(false)
+    })
+    wrap.append(select)
+    return wrap
+  }
+  const matched = new Map(countFacet(searchHits, 'matched'))
+  const how = (['both', 'meaning', 'keyword'] as const).filter(item => (matched.get(item) ?? 0) > 0).map((item): [string, number] => [item, matched.get(item) ?? 0])
+  const clear = el('button', 'Clear filters', 'link small')
+  clear.type = 'button'
+  clear.id = 'search-facet-clear'
+  clear.hidden = !facetsOn()
+  clear.addEventListener('click', () => {
+    searchFacets = {}
     drawSearchAside()
     drawHits(false)
-  }
-  const on = (facet: HitFacet, value: string) => searchFacet?.facet === facet && searchFacet.value === value
-  const owners = countFacet(searchHits, 'owner')
-  const most = owners[0]?.[1] ?? 1
-  byId('search-facet-owner').replaceChildren(
-    ...owners.map(([owner, count]) => {
-      const row = facetChip(project(owner, 'project own'), count, on('owner', owner), pick('owner', owner), 'sr-owner')
-      const bar = el('span', undefined, 'sr-bar')
-      bar.append(el('span', undefined, `sr-fill w${Math.max(1, Math.round((count / most) * 10))}`))
-      row.insertBefore(bar, row.lastChild)
-      return row
-    }),
+  })
+  bar.replaceChildren(
+    dropdown('owner', 'Project', countFacet(searchHits, 'owner'), value => ownerName(value)),
+    dropdown('kind', 'Kind', countFacet(searchHits, 'kind'), KIND_WORD),
+    dropdown('matched', 'Matched by', how, value => matchLabel(value as 'both' | 'meaning' | 'keyword')),
+    clear,
   )
-  byId('search-facet-kind').replaceChildren(
-    ...countFacet(searchHits, 'kind').map(([kind, count]) => {
-      const label = el('span', undefined, 'facet-kind')
-      label.append(kindGlyph(kind), el('span', KIND_WORD(kind)))
-      return facetChip(label, count, on('kind', kind), pick('kind', kind), 'k')
-    }),
-  )
-  const matched = new Map(countFacet(searchHits, 'matched'))
-  byId('search-facet-matched').replaceChildren(
-    ...(['both', 'meaning', 'keyword'] as const).map(how => facetChip(matchLabel(how), matched.get(how) ?? 0, on('matched', how), pick('matched', how), 'm')),
-  )
-  byId('search-facet-clear').hidden = searchFacet === null
+  bar.hidden = false
 }
 
 /** The Search tab's states: before a search, nothing found, searching, or a failure. '' clears it. */
@@ -4516,11 +4535,6 @@ export function wireSearch() {
   }
   byId('search-more').addEventListener('click', () => drawHits(true))
   byId('search-owner').addEventListener('change', drawSeen)
-  byId('search-facet-clear').addEventListener('click', () => {
-    searchFacet = null
-    drawSearchAside()
-    drawHits(false)
-  })
   searchRecent = readRecent(prefStorage())
   drawMode()
   drawSeen()
@@ -4569,7 +4583,7 @@ async function runSearch() {
   // The old hits go while the engine works; skeleton rows say it is busy.
   searchHits = []
   searchShown = 0
-  searchFacet = null
+  searchFacets = {}
   results.replaceChildren()
   drawEntity(undefined)
   byId('search-more').hidden = true
