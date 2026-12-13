@@ -306,7 +306,7 @@ export const hasStatus = (kind: KnowledgeKind) => kind === 'instruction' || kind
 /** The width class of a Used bar, in twentieths (ui/style.css .w0 … .w20): this item's recalls against the most in the list. */
 export const usedBar = (recalls: number, most: number) => `w${most <= 0 ? 0 : Math.round(Math.min(1, Math.max(0, recalls / most)) * 20)}`
 
-export type KnowledgeSort = 'newest' | 'most' | 'least' | 'last'
+export type KnowledgeSort = 'newest' | 'most' | 'least' | 'last' | 'text' | 'topic' | 'project'
 /**
  * The filter. `neverUsed`: only items whose memory was never recalled. `quiet` (0.20.0): only items whose memory was
  * recalled, but not in the last STALE_DAYS days ("gone quiet"). `topic` (0.20.0): one topic, exactly.
@@ -332,7 +332,11 @@ export function filterItems(items: readonly KnowledgeItem[], filter: KnowledgeFi
   })
   const time = (item: KnowledgeItem) => (item.lastRecalled === null ? Number.NaN : Date.parse(item.lastRecalled))
   const order = kept.map((item, index) => ({ item, index }))
-  if (filter.sort === 'most') order.sort((a, b) => b.item.recalls - a.item.recalls || a.index - b.index)
+  const by = (pick: (item: KnowledgeItem) => string) => order.sort((a, b) => pick(a.item).localeCompare(pick(b.item)) || a.index - b.index)
+  if (filter.sort === 'text') by(item => item.text)
+  else if (filter.sort === 'topic') by(item => item.topic ?? '')
+  else if (filter.sort === 'project') by(item => item.owner)
+  else if (filter.sort === 'most') order.sort((a, b) => b.item.recalls - a.item.recalls || a.index - b.index)
   else if (filter.sort === 'least') order.sort((a, b) => a.item.recalls - b.item.recalls || a.index - b.index)
   else if (filter.sort === 'last') {
     // Most recently used first; an item never used goes last.
@@ -577,16 +581,8 @@ export function groupedRows(data: KnowledgeData, kind: KnowledgeKind, host: Know
     toggle.addEventListener('click', () => fold(group.owner))
     const left = el('span', undefined, 'grp-left')
     left.append(toggle, host.project(group.owner))
-    if (group.owner === 'global' && host.reach) left.append(host.reach('all'))
-    else if (group.shared > 0 && host.reach) left.append(host.reach('shared'))
-    left.append(el('span', kindCount(kind, group.count), 'grp-n mono'))
-    if (closed) left.append(el('span', group.topics.map(t => t.topic).slice(0, 6).join(' · ') + (group.topics.length > 6 ? ` · +${group.topics.length - 6}` : ''), 'grp-topics muted small'))
-    const right = el('span', recallRange(group.minRecalls, group.maxRecalls), 'grp-right muted small')
-    const ago = agoText(group.lastRecalled, now)
-    if (ago !== '') {
-      const days = daysAgo(group.lastRecalled, now)
-      right.append(document.createTextNode(' · '), el('span', ago, days !== null && days > STALE_DAYS ? 'is-stale' : ''))
-    }
+    left.append(el('span', `${group.count} ${group.count === 1 ? 'item' : 'items'}`, 'grp-n'))
+    const right = el('span', undefined, 'grp-right')
     const head = wideRow(kind, 'grp', left, right)
     head.dataset.owner = group.owner
     head.tabIndex = 0
@@ -604,14 +600,7 @@ export function groupedRows(data: KnowledgeData, kind: KnowledgeKind, host: Know
       }
     })
     if (closed) return [head]
-    return [
-      head,
-      ...group.topics.flatMap(topic => {
-        const label = el('span', undefined, 'topic-label')
-        label.append(el('span', topic.topic, topic.topic === NO_TOPIC ? 'topic-name muted' : 'topic-name mono'), el('span', ` · ${topic.rows.length}`, 'muted'))
-        return [wideRow(kind, 'topic', label), ...topic.rows.flatMap(row => itemRows(row, kind, host, most))]
-      }),
-    ]
+    return [head, ...rows.filter(row => row.owner === group.owner).flatMap(row => itemRows(row, kind, host, most))]
   })
 }
 

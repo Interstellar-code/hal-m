@@ -952,10 +952,10 @@ describe('VIEWS R2: the Knowledge and Health glue in app.ts', () => {
     const tabs = byId('know-tabs').children as AppNode[]
     expect(tabs.map(tab => tab.attributes.get('aria-pressed'))).toEqual(['true', 'false', 'false', 'false', 'false'])
     expect(tabs.map(tab => tab.textContent)).toEqual(['Facts1', 'Preferences0', 'Instructions1', 'Timeline0', 'Relations1'])
-    // 0.20.0: grouped by project › topic by default: a project row, a topic row, then the items.
+    // Grouped by project by default: a project row, then its items.
     const rows = () => byId('know-rows').children as AppNode[]
-    expect(rows().map(row => row.className)).toEqual(['grp', 'topic', 'row'])
-    expect(rows()[2]!.textContent).toContain('Glue fact')
+    expect(rows().map(row => row.className)).toEqual(['grp', 'row'])
+    expect(rows()[1]!.textContent).toContain('Glue fact')
     tabs[2]!.fire('click')
     expect(byId('know-item-head').textContent).toBe('Instruction')
     const row = rows().find(r => r.className === 'row')!
