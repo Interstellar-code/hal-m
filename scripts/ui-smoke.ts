@@ -1,0 +1,166 @@
+// A local browser smoke check of the dashboard: `bun run smoke:ui [out-dir]`.
+//
+// It starts the real dashboard server (ui/server.ts) on 127.0.0.1 against a temporary store made by the real engine,
+// opens each of the nine tabs in a real Chromium, fails on any console error, page error or failed request, opens a
+// memory and runs one search, and saves a light and a dark screenshot of every tab to <out-dir> (default
+// ./ui-smoke-out, which is git-ignored). It never touches your own HAL-M data: the root, the store and the home folder
+// are all temporary, and the activity log is a temporary file.
+//
+// The browser: Playwright's own when it is installed, else HALM_SMOKE_CHROMIUM (a path to a Chrome or Chromium binary),
+// else /opt/pw-browsers/chromium when that exists. This is a local tool for now; nothing in CI runs it.
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { chromium } from 'playwright-core'
+import type { ConsoleMessage, Page } from 'playwright-core'
+import { body, engineCall, isolatedEnv, ROOT, tempDir, toolCall } from '../tests/bun/helpers'
+
+const CLI = join(ROOT, 'engine', 'src', 'cli.ts')
+const SERVER = join(ROOT, 'ui', 'server.ts')
+const OUT = resolve(process.argv[2] ?? 'ui-smoke-out')
+const TABS = ['map', 'memories', 'activity', 'search', 'knowledge', 'review', 'health', 'vocabulary', 'settings'] as const
+
+const failures: string[] = []
+const fail = (text: string) => {
+  failures.push(text)
+  console.error(`FAIL ${text}`)
+}
+const pass = (text: string) => console.log(`ok   ${text}`)
+
+// A few memories in three projects, so every page has something to draw.
+const SEED: { owner: string; content: string; kind: string; scope: 'global' | 'session' }[] = [
+  { owner: 'global', content: 'Rohit prefers small pull requests, reviewed one at a time.', kind: 'preference', scope: 'global' },
+  { owner: 'global', content: 'Every pull request needs an assignee and a review request.', kind: 'rule', scope: 'global' },
+  { owner: 'hal-m', content: 'The dashboard keeps the teal brand colour; only grays and radii are tidied.', kind: 'decision', scope: 'session' },
+  { owner: 'hal-m', content: 'Link expired error when the dashboard token is under 32 characters.', kind: 'bug note', scope: 'session' },
+  { owner: 'hal-m', content: 'The live server is on Tailscale and is never touched from agents.', kind: 'fact', scope: 'global' },
+  { owner: 'sap-notes', content: 'The SAP client prefers ABAP RAP over classic BAPI wrappers for new work.', kind: 'fact', scope: 'session' },
+  { owner: 'client-sites', content: 'Client sites run on a shared host; deploys go through the staging branch.', kind: 'reference', scope: 'session' },
+]
+
+function browserPath(): string | undefined {
+  const named = process.env.HALM_SMOKE_CHROMIUM
+  if (named) return named
+  return existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined
+}
+
+async function firstLine(stream: ReadableStream<Uint8Array>): Promise<{ port: number; pid: number }> {
+  const reader = stream.getReader()
+  const decoder = new TextDecoder()
+  let text = ''
+  while (!text.includes('\n')) {
+    const { value, done } = await reader.read()
+    if (done) throw new Error(`the server printed no ready line; got: ${text}`)
+    text += decoder.decode(value, { stream: true })
+  }
+  reader.releaseLock()
+  return JSON.parse(text.slice(0, text.indexOf('\n')))
+}
+
+/** Records what a page does wrong while a check runs. */
+function watch(page: Page, where: () => string) {
+  page.on('console', (message: ConsoleMessage) => {
+    if (message.type() === 'error') fail(`${where()}: console error: ${message.text()}`)
+  })
+  page.on('pageerror', error => fail(`${where()}: page error: ${error.message}`))
+  page.on('requestfailed', request => {
+    // A request cancelled by a tab change or the closing page is not a fault.
+    if (request.failure()?.errorText === 'net::ERR_ABORTED') return
+    fail(`${where()}: request failed: ${request.method()} ${request.url()} ${request.failure()?.errorText ?? ''}`)
+  })
+  page.on('response', response => {
+    if (response.status() >= 400 && !response.url().endsWith('/favicon.ico')) fail(`${where()}: ${response.status()} ${response.url()}`)
+  })
+}
+
+const temp = tempDir('ui-smoke')
+const root = join(temp.dir, 'root')
+const store = join(temp.dir, 'store')
+let server: ReturnType<typeof Bun.spawn> | undefined
+
+try {
+  mkdirSync(OUT, { recursive: true })
+  for (const item of SEED) {
+    const replies = await engineCall(CLI, store, item.owner, [toolCall(1, 'mnemopi_remember', { content: item.content, source: 'imported', scope: item.scope, memory_type: item.kind })])
+    if (body(replies.get(1)) === null) throw new Error(`could not seed a memory: ${JSON.stringify(replies.get(1))}`)
+  }
+  server = Bun.spawn([process.execPath, SERVER], {
+    env: {
+      ...(process.env as Record<string, string>),
+      ...isolatedEnv('ui-smoke'),
+      HALM_ROOT: root,
+      HALM_STORE: store,
+      HALM_CLI: CLI,
+      HALM_ACTIVITY_LOG: join(temp.dir, 'activity.jsonl'),
+      HALM_PLUGIN_ROOT: ROOT,
+    },
+    stdin: 'pipe',
+    stdout: 'pipe',
+    stderr: 'inherit',
+  })
+  const { port } = await firstLine(server.stdout as ReadableStream<Uint8Array>)
+  const token = (JSON.parse(readFileSync(join(root, 'ui.json'), 'utf8')) as { token: string }).token
+  const link = `http://127.0.0.1:${port}/#token=${token}`
+
+  const browser = await chromium.launch({ executablePath: browserPath(), args: ['--no-sandbox'] })
+  try {
+    for (const scheme of ['light', 'dark'] as const) {
+      const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, colorScheme: scheme })
+      const page = await context.newPage()
+      let where = `${scheme}: start`
+      watch(page, () => where)
+      await page.goto(link)
+      await page.waitForSelector('#tabs button.tab')
+      for (const tab of TABS) {
+        where = `${scheme}: ${tab}`
+        await page.click(`#tabs button.tab[data-view="${tab}"]`)
+        // Settle: a tab loads on its own request or two; the map draws a canvas.
+        await page.waitForTimeout(tab === 'map' ? 2500 : 900)
+        const view = page.locator(`#view-${tab}`)
+        if (!(await view.isVisible())) fail(`${where}: the view is not shown`)
+        else if ((await view.locator('h1').count()) === 0) fail(`${where}: the view has no heading`)
+        else pass(where)
+        await page.screenshot({ path: join(OUT, `${tab}-${scheme}.png`) })
+      }
+
+      // One memory opens in the shared sheet and Escape closes it.
+      where = `${scheme}: open a memory`
+      await page.click('#tabs button.tab[data-view="memories"]')
+      await page.waitForSelector('#mem-rows tr.row')
+      await page.locator('#mem-rows tr.row').first().click()
+      await page.waitForSelector('#sheet:not([hidden])')
+      await page.screenshot({ path: join(OUT, `memory-sheet-${scheme}.png`) })
+      await page.keyboard.press('Escape')
+      await page.waitForSelector('#sheet', { state: 'hidden' })
+      pass(where)
+
+      // One search, by keyword (embeddings are off in this store).
+      where = `${scheme}: search`
+      await page.click('#tabs button.tab[data-view="search"]')
+      await page.fill('#search-query', 'pull request')
+      await page.keyboard.press('Enter')
+      await page.waitForSelector('#search-results > *', { timeout: 15_000 })
+      await page.screenshot({ path: join(OUT, `search-results-${scheme}.png`) })
+      pass(where)
+      await context.close()
+    }
+  } finally {
+    await browser.close()
+  }
+} catch (error) {
+  fail(`the run stopped: ${error instanceof Error ? error.message : String(error)}`)
+} finally {
+  try {
+    await (server?.stdin as import('bun').FileSink | undefined)?.end()
+  } catch {
+    // already gone
+  }
+  server?.kill()
+  temp.dispose()
+}
+
+console.log(`\nScreenshots: ${OUT}`)
+if (failures.length > 0) {
+  console.error(`${failures.length} problem${failures.length === 1 ? '' : 's'}.`)
+  process.exit(1)
+}
+console.log('All checks passed.')
