@@ -316,6 +316,27 @@ describe('UI.1: the Settings tab draws from /api/settings only', () => {
     })
   })
 
+  test('with a tab picked only that section is drawn; a filter searches them all; a changed section offers Default settings', async () => {
+    const world = await boot()
+    const data = await load(world)
+    await withDocument(() => {
+      const view = newView()
+      const host = realHost(world).host
+      host.browser = []
+      view.tab = 'guard'
+      const one = drawGroups(data, view, host) as FakeNode[]
+      expect(one.map(card => card.find('h2')!.textContent)).toEqual(['Guard'])
+      expect(one[0]!.all().some(node => node.textContent.startsWith('Default settings'))).toBe(false)
+      // Change a config value in the data: that section now offers Default settings with the count.
+      const row = data.settings.find((item: any) => item.id === 'guard.maxLength')
+      row.value = row.default === 1000 ? 2000 : 1000
+      const changed = drawGroups(data, view, host) as FakeNode[]
+      expect(changed[0]!.all().some(node => node.textContent === 'Default settings (1)')).toBe(true)
+      view.filter = 'max length'
+      expect((drawGroups(data, view, host) as FakeNode[]).length).toBeGreaterThanOrEqual(1)
+    })
+  })
+
   test('read-only rows have no editor and no Reset; the secret rules, engine tools and setup status are plain text', async () => {
     const world = await boot()
     const data = await load(world)

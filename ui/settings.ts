@@ -343,6 +343,8 @@ export type SettingsView = {
   banner: { node: HTMLElement; data: SettingsData; view: SettingsView } | null
   /** 0.25.0: the quick filter (All, Changed, Next session, Plugin options, Read-only). */
   mode?: QuickMode
+  /** The section shown (tabs): unset shows every section; a filter always searches all of them. */
+  tab?: string
   /** Edits typed but not saved, by setting id: the sticky bar saves them together (POST /api/settings/batch). */
   staged?: Map<string, Staged>
   /** Called when the staged edits change, so the bar can redraw. */
@@ -755,7 +757,7 @@ function lockedRow(row: SettingRow, view: SettingsView, host: SettingsHost): HTM
 }
 
 /** 0.25.0: the group rail: each group with its row count and a dot where a row differs from its default; a click jumps there. */
-export function drawRail(data: SettingsData, view: SettingsView, jump: (group: string) => void): HTMLElement[] {
+export function drawRail(data: SettingsData, view: SettingsView, jump: (group: string) => void, withBrowser = false): HTMLElement[] {
   const rows = filterRows(data.settings, data.groups, view.filter, view.mode ?? 'all')
   const out: HTMLElement[] = []
   for (const group of data.groups) {
@@ -764,6 +766,7 @@ export function drawRail(data: SettingsData, view: SettingsView, jump: (group: s
     const item = el('button', undefined, 'set-rail-item')
     item.type = 'button'
     item.dataset.group = group.id
+    item.setAttribute('aria-pressed', String(view.tab === group.id))
     item.append(el('span', group.label))
     if (inGroup.some(isChanged)) {
       const dot = el('span', undefined, 'set-rail-dot')
@@ -772,6 +775,15 @@ export function drawRail(data: SettingsData, view: SettingsView, jump: (group: s
     }
     item.append(el('span', String(inGroup.length), 'set-rail-n mono'))
     item.addEventListener('click', () => jump(group.id))
+    out.push(item)
+  }
+  if (withBrowser) {
+    const item = el('button', undefined, 'set-rail-item')
+    item.type = 'button'
+    item.dataset.group = BROWSER_GROUP.id
+    item.setAttribute('aria-pressed', String(view.tab === BROWSER_GROUP.id))
+    item.append(el('span', BROWSER_GROUP.label))
+    item.addEventListener('click', () => jump(BROWSER_GROUP.id))
     out.push(item)
   }
   return out
@@ -995,6 +1007,7 @@ export function drawGroups(data: SettingsData, view: SettingsView, host: Setting
   for (const group of data.groups) {
     const inGroup = rows.filter(row => row.group === group.id)
     if (inGroup.length === 0) continue
+    if (!matching && view.tab !== undefined && view.tab !== group.id) continue
     const card = el('section', undefined, 'card set-group')
     card.setAttribute('aria-label', group.label)
     card.dataset.group = group.id
@@ -1002,6 +1015,9 @@ export function drawGroups(data: SettingsData, view: SettingsView, host: Setting
     // 0.25.0: how many settings, and how many differ from their defaults.
     const changed = inGroup.filter(isChanged).length
     card.append(el('p', `${inGroup.length} ${inGroup.length === 1 ? 'setting' : 'settings'}${changed > 0 ? ` · ${changed} changed` : ''}`, 'set-group-meta mono muted'))
+    // Default settings: this section's changed config values back to their defaults, after a confirm that lists them.
+    const back = group.id === 'setup' ? [] : inGroup.filter(row => row.home === 'config' && isChanged(row))
+    if (back.length > 0) card.append(defaultsControl(back, view, host))
     if (group.id === 'setup') {
       card.append(...drawSetup(inGroup, view, host))
     } else {
@@ -1029,7 +1045,7 @@ export function drawGroups(data: SettingsData, view: SettingsView, host: Setting
     card.append(el('h2', 'Other', 'card-title'), ...stray.map(row => settingRow(row, view, host)))
     out.push(card)
   }
-  if (!matching && host.browser.length > 0) {
+  if (!matching && host.browser.length > 0 && (view.tab === undefined || view.tab === BROWSER_GROUP.id)) {
     const card = el('section', undefined, 'card set-group')
     card.setAttribute('aria-label', BROWSER_GROUP.label)
     card.append(el('h2', BROWSER_GROUP.label, 'card-title'), ...drawBrowserRows(host))
@@ -1037,6 +1053,54 @@ export function drawGroups(data: SettingsData, view: SettingsView, host: Setting
   }
   if (out.length === 0) out.push(el('p', matching ? 'No setting matches that filter.' : 'The server listed no settings.', 'muted small'))
   return out
+}
+
+/** "Default settings" for one section: a button, then a confirm naming each value that goes back (one atomic write). */
+function defaultsControl(rows: readonly SettingRow[], view: SettingsView, host: SettingsHost): HTMLElement {
+  const box = el('div', undefined, 'set-defaults')
+  const ask = button(`Default settings (${rows.length})`, 'link-btn', () => {
+    ask.hidden = true
+    confirm.hidden = false
+  })
+  const confirm = el('div', undefined, 'set-defaults-confirm')
+  confirm.hidden = true
+  const list = el('ul', undefined, 'set-items')
+  for (const row of rows) list.append(el('li', `${row.label}: ${formatValue(row.value)} → ${formatValue(row.default)}`, 'small mono'))
+  const fail = el('p', '', 'set-msg warn')
+  fail.hidden = true
+  const go = button(`Put ${rows.length} back`, 'danger', () => {
+    if (view.busy) {
+      fail.textContent = BUSY_TEXT
+      fail.hidden = false
+      return
+    }
+    view.busy = true
+    go.disabled = true
+    void (async () => {
+      try {
+        const reply = await host.post('/api/settings/reset', { ids: rows.map(row => row.id) })
+        if (reply.status >= 200 && reply.status < 300 && isObject(reply.body) && reply.body.ok === true) {
+          view.notice = `${rows.length} ${rows.length === 1 ? 'setting is' : 'settings are'} back at ${rows.length === 1 ? 'its default' : 'their defaults'}.`
+          view.busy = false
+          host.reload()
+          return
+        }
+        fail.textContent = failureText(reply.status, reply.body)
+      } catch (err) {
+        fail.textContent = `The request failed: ${err instanceof Error ? err.message : String(err)}`
+      }
+      fail.hidden = false
+      go.disabled = false
+      view.busy = false
+    })()
+  })
+  const no = button('Cancel', 'link-btn', () => {
+    confirm.hidden = true
+    ask.hidden = false
+  })
+  confirm.append(el('p', 'These go back to their defaults (config.json.bak keeps the old file):', 'small'), list, go, no, fail)
+  box.append(ask, confirm)
+  return box
 }
 
 /** The banner lines drawn into the banner box; the box is hidden when there are none. */
