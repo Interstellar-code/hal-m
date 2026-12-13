@@ -102,7 +102,7 @@ import {
   type RowFilter,
 } from './review'
 import { buildForm, type FormMemory } from './form'
-import { candidateList, parseVocabulary, ribbon as vocabRibbon, tagGroups, vocabTiles, vocabularyText, type TagSort, type VocabData } from './vocabulary'
+import { candidateList, NAMESPACES, parseVocabulary, ribbon as vocabRibbon, tagGroups, vocabTiles, vocabularyText, type TagSort, type VocabData } from './vocabulary'
 import { isClaudeRecall, isOtherAppsRecall } from './recalls'
 import { startTheme, type ThemeMode } from './theme'
 import { parseSettings, type BrowserPrefs, type SettingsHost } from './settings'
@@ -2269,7 +2269,7 @@ export async function loadReview() {
 // ---- Vocabulary ----
 
 // 0.24.0: the find text and the sort (Most used or A–Z).
-const vocabView = { data: null as VocabData | null, query: '', sort: 'used' as TagSort }
+const vocabView = { data: null as VocabData | null, query: '', sort: 'used' as TagSort, ns: '' }
 const vocabHost = {
   post: postJson,
   reload: (message: string) => void loadVocabulary(message),
@@ -2290,7 +2290,7 @@ const projectNames = () => owners.filter(row => row.owner !== 'global').map(row 
 function drawVocabTags() {
   const data = vocabView.data
   if (data === null) return
-  byId('vocab-tags').replaceChildren(...tagGroups(data, { projects: projectNames(), query: vocabView.query, sort: vocabView.sort, openTag: vocabHost.openTag }))
+  byId('vocab-tags').replaceChildren(...tagGroups(data, { projects: projectNames(), query: vocabView.query, sort: vocabView.sort, ns: vocabView.ns, openTag: vocabHost.openTag }))
 }
 
 /** The four tiles and the ribbon of uses per group (a segment jumps to its group). */
@@ -2320,10 +2320,13 @@ function drawVocabSummary(data: VocabData) {
         .map(group => {
           const seg = el('button', `${group.label} · ${group.uses}`, `rb-seg rb-${group.id} w${group.width}`)
           seg.type = 'button'
-          seg.title = `${group.glyph} ${group.label}: ${group.tags} ${group.tags === 1 ? 'tag' : 'tags'}, ${group.uses} uses. Jump to the group.`
+          seg.title = `${group.glyph} ${group.label}: ${group.tags} ${group.tags === 1 ? 'tag' : 'tags'}, ${group.uses} uses. Show only this group.`
+          seg.setAttribute('aria-pressed', String(vocabView.ns === group.id))
           seg.addEventListener('click', () => {
-            const box = (Array.from(byId('vocab-tags').children) as HTMLElement[]).find(child => child.dataset?.ns === group.id)
-            box?.scrollIntoView?.({ block: 'start', behavior: 'smooth' })
+            vocabView.ns = vocabView.ns === group.id ? '' : group.id
+            drawVocabSort()
+            drawVocabSummary(data)
+            drawVocabTags()
           })
           return seg
         }),
@@ -2331,26 +2334,41 @@ function drawVocabSummary(data: VocabData) {
   }
 }
 
-/** The Most used / A–Z control. */
+/** The Group and Most used / A–Z drop-downs. */
 function drawVocabSort() {
-  const box = maybe('vocab-sort')
-  if (box === null) return
-  const choices: [TagSort, string][] = [
-    ['used', 'Most used'],
-    ['az', 'A–Z'],
-  ]
-  box.replaceChildren(
-    ...choices.map(([sort, label]) => {
-      const button = el('button', label, 'seg-btn')
-      button.type = 'button'
-      button.setAttribute('aria-pressed', String(sort === vocabView.sort))
-      button.addEventListener('click', () => {
-        vocabView.sort = sort
-        drawVocabSort()
-        drawVocabTags()
-      })
-      return button
-    }),
+  const fill = (id: string, choices: [string, string][], value: string, change: (value: string) => void) => {
+    const box = maybe<HTMLSelectElement>(id)
+    if (box === null) return
+    box.replaceChildren(
+      ...choices.map(([v, label]) => {
+        const option = el('option', label)
+        option.value = v
+        return option
+      }),
+    )
+    box.value = value
+    box.onchange = () => change(box.value)
+  }
+  const redraw = () => {
+    drawVocabSort()
+    if (vocabView.data) drawVocabSummary(vocabView.data)
+    drawVocabTags()
+  }
+  fill('vocab-ns', [['', 'All groups'], ...NAMESPACES.map(group => [group.id, group.label] as [string, string])], vocabView.ns, value => {
+    vocabView.ns = value
+    redraw()
+  })
+  fill(
+    'vocab-sort',
+    [
+      ['used', 'Most used'],
+      ['az', 'A–Z'],
+    ],
+    vocabView.sort,
+    value => {
+      vocabView.sort = value as TagSort
+      redraw()
+    },
   )
 }
 
@@ -3227,7 +3245,7 @@ const HELP: Record<View, string[]> = {
   knowledge: ['What the store holds, grouped by tag and project.'],
   review: ['Memories worth a second look: unused, old or similar. Retire hides one from recall and can be undone.'],
   health: ['How big the store is, what the engine reports and what needs attention.'],
-  vocabulary: ['The tags in use and how often. Tags help recall find the right memory.'],
+  vocabulary: ['The tags in use and how often. Tags help recall find the right memory.', 'A tag used by 3 memories joins the vocabulary on its own. Count as keeps the old spelling as an alias; nothing is retagged by hand.'],
   settings: ['Changes are staged: nothing is written until you save. Default settings puts a section back.', 'Most settings live in the HAL-M config file; a few are fixed by the server or stay in this browser.'],
 }
 
