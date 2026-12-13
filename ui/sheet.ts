@@ -23,6 +23,8 @@ export type SheetOptions = {
   onClose?: () => void
   /** On a wide screen (the CSS decides: 1200 px and up) the panel stands beside the page instead of over its foot. */
   side?: boolean
+  /** Returns a question when the content has unsaved changes: Close and Escape then ask before they close. */
+  guard?: () => string | null
 }
 
 /** How long the slide-down lasts: the sheet is hidden for good after this. */
@@ -32,6 +34,7 @@ const state = {
   open: false,
   returnFocus: undefined as SheetOptions['returnFocus'],
   onClose: undefined as (() => void) | undefined,
+  guard: undefined as (() => string | null) | undefined,
   timer: 0 as ReturnType<typeof setTimeout> | 0,
   wired: false,
 }
@@ -63,6 +66,7 @@ export function openSheet(options: SheetOptions) {
     state.returnFocus = active && active !== document.body ? active : null
   }
   state.onClose = options.onClose
+  state.guard = options.guard
   if (options.side === true) sheet.classList.add('is-side')
   else sheet.classList.remove('is-side')
   if (!state.open) {
@@ -83,6 +87,7 @@ export function closeSheet() {
   state.open = false
   const { onClose, returnFocus } = state
   state.onClose = undefined
+  state.guard = undefined
   state.returnFocus = undefined
   if (found !== null) {
     const { sheet, body } = found
@@ -102,12 +107,19 @@ export function closeSheet() {
   target?.focus()
 }
 
+/** Close and Escape: asks first when the content reports unsaved changes. */
+export function requestClose() {
+  const question = state.guard?.() ?? null
+  if (question !== null && typeof confirm === 'function' && !confirm(question)) return
+  closeSheet()
+}
+
 /** Wires Close and Escape once; call it when the page starts. */
 export function wireSheet() {
   if (state.wired) return
   state.wired = true
-  document.getElementById('sheet-close')?.addEventListener('click', () => closeSheet())
+  document.getElementById('sheet-close')?.addEventListener('click', () => requestClose())
   document.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && state.open && !event.defaultPrevented) closeSheet()
+    if (event.key === 'Escape' && state.open && !event.defaultPrevented) requestClose()
   })
 }

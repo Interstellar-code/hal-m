@@ -122,7 +122,7 @@ const VENDOR_DIR = join(UI_DIR, 'vendor')
 const IS_WINDOWS = process.platform === 'win32'
 
 export const CSP =
-  "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+  "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
 // On every reply, whatever its status.
 const SECURITY_HEADERS: Readonly<Record<string, string>> = {
@@ -148,6 +148,8 @@ export const ENGINE_TIMEOUT_MS = 20_000
 // The views (plan phase VIEW).
 // GET /api/memories: at most this many rows, each with this much of its text.
 export const LIST_LIMIT = 1000
+/** The furthest offset a list read may ask for. */
+export const MAX_OFFSET = 1_000_000
 export const PREVIEW_CHARS = 240
 // POST /api/search: the engine's top hits per owner (the page shows 10, then "Show more");
 // across owners, at most this many owners (the largest), once each.
@@ -702,6 +704,21 @@ const SORTS: Readonly<Record<string, { where?: string; order: string }>> = {
   never: { where: 'COALESCE(recall_count, 0) = 0', order: 'timestamp DESC, id' },
 }
 
+/**
+ * The column sorts of the Memories table (`sort=<column>&dir=asc|desc`): the expression each orders by. The reach
+ * column orders by the reach name the table shows (all, shared, project). Every order ends in `id`, so a page boundary
+ * (offset) never repeats or skips a row.
+ */
+const COLUMN_SORTS: Readonly<Record<string, { expr: string; first: 'asc' | 'desc' }>> = {
+  kind: { expr: "lower(COALESCE(NULLIF(memory_type, ''), 'unknown'))", first: 'asc' },
+  text: { expr: 'lower(content)', first: 'asc' },
+  project: { expr: 'lower(session_id)', first: 'asc' },
+  reach: { expr: `(${"CASE WHEN session_id = 'global' THEN 'all' WHEN scope = 'global' THEN 'shared' ELSE 'project' END"})`, first: 'asc' },
+  importance: { expr: 'COALESCE(importance, 0)', first: 'desc' },
+  recalls: { expr: 'COALESCE(recall_count, 0)', first: 'desc' },
+  saved: { expr: 'timestamp', first: 'desc' },
+}
+
 /** A memory id as the API takes it: a non-empty string of at most 64 characters, no control characters. */
 export function isMemoryId(value: unknown): value is string {
   // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what it refuses
@@ -741,15 +758,33 @@ type ListRow = {
   memory_type: string | null
 }
 
-/** GET /api/memories?owner=&sort=newest|recalled|never&q=&tag=&untagged=1&reach=all|shared|project&kind=&limit= */
+/**
+ * GET /api/memories?owner=&sort=newest|recalled|never|<column>&dir=asc|desc&q=&tag=&untagged=1&reach=all|shared|project&kind=
+ *   &state=live|gone|all&limit=&offset=
+ * `sort` is one of the three original orders, or a table column (kind, text, project, reach, importance, recalls, saved)
+ * with `dir` (default: the column's natural direction). `state` keeps live rows, or rows that are not live, or all (the
+ * default: no filter). `offset` skips that many rows of the ordered, filtered list, so the table can load more. The reply
+ * adds `offset`, `hasMore` and `states` ({live, gone}: the counts under the text, project and tag filters only).
+ */
 export function listMemories(db: Database | null, params: URLSearchParams): Answer {
   const owner = params.get('owner') ?? ''
   const sortName = params.get('sort') || 'newest'
   const q = params.get('q') ?? ''
   const limitText = params.get('limit')
   const limit = limitText === null ? LIST_LIMIT : Number(limitText)
-  const sort = SORTS[sortName]
-  if (sort === undefined || !Object.hasOwn(SORTS, sortName)) return { status: 400, body: { error: 'sort must be newest, recalled or never' } }
+  const column = Object.hasOwn(COLUMN_SORTS, sortName) ? COLUMN_SORTS[sortName] : undefined
+  const sort = column === undefined ? SORTS[sortName] : { order: '' }
+  if (sort === undefined || (column === undefined && !Object.hasOwn(SORTS, sortName))) {
+    return { status: 400, body: { error: `sort must be newest, recalled, never or a column (${Object.keys(COLUMN_SORTS).join(', ')})` } }
+  }
+  const dirText = params.get('dir')
+  if (dirText !== null && dirText !== 'asc' && dirText !== 'desc') return { status: 400, body: { error: 'dir must be asc or desc' } }
+  const dir = (dirText ?? column?.first ?? 'desc').toUpperCase()
+  const offsetText = params.get('offset')
+  const offset = offsetText === null ? 0 : Number(offsetText)
+  if (!Number.isInteger(offset) || offset < 0 || offset > MAX_OFFSET) return { status: 400, body: { error: `offset must be 0 to ${MAX_OFFSET}` } }
+  const stateName = params.get('state') ?? 'all'
+  if (stateName !== 'live' && stateName !== 'gone' && stateName !== 'all') return { status: 400, body: { error: 'state must be live, gone or all' } }
   if (!Number.isInteger(limit) || limit < 1 || limit > LIST_LIMIT) return { status: 400, body: { error: `limit must be 1 to ${LIST_LIMIT}` } }
   if (owner.length > 200 || q.length > 200) return { status: 400, body: { error: 'owner and q are at most 200 characters' } }
   // Trimmed first, so a tag of only spaces is empty (refused), as a stored tag never has spaces around it.
@@ -758,7 +793,7 @@ export function listMemories(db: Database | null, params: URLSearchParams): Answ
   if (tag !== null && (tag === '' || tag.length > 200)) return { status: 400, body: { error: 'tag must be 1 to 200 characters' } }
   if (untaggedText !== null && untaggedText !== '1') return { status: 400, body: { error: 'untagged must be 1' } }
   if (tag !== null && untaggedText !== null) return { status: 400, body: { error: 'tag and untagged cannot be combined' } }
-  if (db === null) return { status: 200, body: { total: 0, count: 0, memories: [] } }
+  if (db === null) return { status: 200, body: { total: 0, count: 0, offset, hasMore: false, states: { live: 0, gone: 0 }, memories: [] } }
   const where: string[] = []
   const args: (string | number)[] = []
   if (owner) {
@@ -777,6 +812,20 @@ export function listMemories(db: Database | null, params: URLSearchParams): Answ
   }
   if (untaggedText !== null) where.push(untaggedSql())
   if (sort.where) where.push(sort.where)
+  // The live / not live split (valid_until and superseded_by come with the engine's migration: a store without them is all live).
+  const listColumns = tableColumns(db, 'working_memory')
+  const liveSql = listColumns.has('valid_until') && listColumns.has('superseded_by') ? '(superseded_by IS NULL AND (valid_until IS NULL OR valid_until > ?))' : listColumns.has('valid_until') ? '(valid_until IS NULL OR valid_until > ?)' : listColumns.has('superseded_by') ? '(superseded_by IS NULL AND ? IS NOT NULL)' : '(? IS NOT NULL)'
+  const nowIso = new Date().toISOString()
+  const stateCount = (live: boolean) => {
+    const clause = [...where, live ? liveSql : `NOT ${liveSql}`].join(' AND ')
+    return (db.query(`SELECT COUNT(*) AS n FROM working_memory WHERE ${clause}`).get(...args, nowIso) as { n: number }).n
+  }
+  const states = { live: stateCount(true), gone: stateCount(false) }
+  // The state filter joins the base, so the facet chips and the total count what the table can show.
+  if (stateName !== 'all') {
+    where.push(stateName === 'live' ? liveSql : `NOT ${liveSql}`)
+    args.push(nowIso)
+  }
   // reach= and kind= narrow further; the facet counts below are taken without them, so each chip says what picking it gives.
   const reach = params.get('reach')
   const kindName = params.get('kind')
@@ -802,9 +851,9 @@ export function listMemories(db: Database | null, params: URLSearchParams): Answ
     .query(
       `SELECT id, substr(content, 1, ?) AS preview, length(content) AS length, session_id AS owner, importance,
         recall_count, last_recalled, timestamp, scope, metadata_json, ${lifespan}, ${columns.has('memory_type') ? 'memory_type' : 'NULL AS memory_type'}
-       FROM working_memory ${clause} ORDER BY ${sort.order} LIMIT ?`,
+       FROM working_memory ${clause} ORDER BY ${column === undefined ? sort.order : `${column.expr} ${dir}, id`} LIMIT ? OFFSET ?`,
     )
-    .all(PREVIEW_CHARS, ...args, limit) as ListRow[]
+    .all(PREVIEW_CHARS, ...args, limit, offset) as ListRow[]
   // Each row's state (live, retired, expired or lapsed): the audit trail is read only for the rows that are not live.
   const now = new Date().toISOString()
   const notLive = rows.filter(row => memoryState(row, [], now) !== 'live').map(row => row.id)
@@ -814,7 +863,7 @@ export function listMemories(db: Database | null, params: URLSearchParams): Answ
     const state = memoryState({ valid_until, superseded_by }, trail.get(row.id) ?? [], now)
     return { ...row, recall_count: row.recall_count ?? 0, truncated: length > PREVIEW_CHARS, metadata, tags: tagsOf(metadata), state }
   })
-  return { status: 200, body: { total, count: memories.length, memories, facets } }
+  return { status: 200, body: { total, count: memories.length, offset, hasMore: offset + memories.length < total, states, memories, facets } }
 }
 
 /**
@@ -2869,6 +2918,80 @@ async function restoreMemory(views: Views, text: string): Promise<Answer> {
   return { status: 502, body: { error: `${ENGINE_FAILED} Nothing was restored.` } }
 }
 
+// ---- Bulk memory actions (the Memories table's bulk bar) ----
+
+/** The most memories one bulk call may name; a larger selection is sent in several calls. */
+export const BULK_MAX_IDS = 200
+const BULK_ACTIONS = ['retire', 'restore', 'pin', 'unpin', 'add_tag', 'forget'] as const
+type BulkAction = (typeof BULK_ACTIONS)[number]
+export type BulkResult = { id: string; ok: boolean; status: number; error?: string }
+
+/**
+ * POST /api/memory/bulk {ids, action, tag?, confirm?}: one action on up to BULK_MAX_IDS memories, one at a time through
+ * the same handlers as the single-memory routes (so every check, the one-write-at-a-time lock and the activity log line
+ * of each are the single route's own). The answer is always 200 with one result per id: some may fail (already not live,
+ * gone, a tag the vocabulary refuses) while others succeed. `forget` needs confirm: true and cannot be undone; `add_tag`
+ * keeps each memory's own tags and adds `tag`, and says so when the tag could not be added (not allowed, or too many).
+ * Only a malformed request is a 400.
+ */
+async function bulkMemories(views: Views, text: string): Promise<Answer> {
+  const body = plainBody(text, ['ids', 'action', 'tag', 'confirm'])
+  if (typeof body === 'string') return { status: 400, body: { error: body } }
+  const action = body.action as BulkAction
+  if (typeof body.action !== 'string' || !BULK_ACTIONS.includes(action)) return { status: 400, body: { error: `action must be one of ${BULK_ACTIONS.join(', ')}` } }
+  const given = body.ids
+  if (!Array.isArray(given) || given.length === 0 || !given.every(isMemoryId)) return { status: 400, body: { error: 'ids must be a non-empty list of memory ids' } }
+  const ids = [...new Set(given as string[])]
+  if (ids.length > BULK_MAX_IDS) return { status: 400, body: { error: `at most ${BULK_MAX_IDS} memories at a time` } }
+  if (action === 'forget' && body.confirm !== true) return { status: 400, body: { error: 'forget cannot be undone: send confirm: true' } }
+  const tag = body.tag
+  if (action === 'add_tag' && (typeof tag !== 'string' || tag.trim() === '' || tag.length > 200)) return { status: 400, body: { error: 'tag must be 1 to 200 characters' } }
+  views.store.db ??= openStore(views.config.store)
+  const tagsNow = (id: string) => {
+    const row = views.store.db?.query('SELECT metadata_json FROM working_memory WHERE id = ?').get(id) as { metadata_json: string | null } | null | undefined
+    return row === null || row === undefined ? null : tagsOf(parseMetadata(row.metadata_json))
+  }
+  const one = async (id: string): Promise<Answer> => {
+    switch (action) {
+      case 'retire':
+        return retireMemory(views, JSON.stringify({ memory_id: id }))
+      case 'restore':
+        return restoreMemory(views, JSON.stringify({ memory_id: id }))
+      case 'pin':
+      case 'unpin':
+        return updateMemory(views, JSON.stringify({ memory_id: id, pinned: action === 'pin' }))
+      case 'forget':
+        return forget(views, JSON.stringify({ memory_id: id }))
+      case 'add_tag': {
+        const wanted = (tag as string).trim().toLowerCase()
+        const before = tagsNow(id)
+        if (before === null) return { status: 404, body: { error: 'That memory is gone; nothing was changed.' } }
+        if (before.some(t => t.toLowerCase() === wanted)) return { status: 200, body: { status: 'unchanged' } }
+        const answer = await updateMemory(views, JSON.stringify({ memory_id: id, tags: [...before, wanted] }))
+        if (answer.status !== 200) return answer
+        // The server cleans tags (the vocabulary, the most per memory): say so when this one did not stay.
+        const after = tagsNow(id) ?? []
+        if (!after.some(t => t.toLowerCase() === wanted)) return { status: 409, body: { error: `The tag "${wanted}" was not added: it is not allowed here, or the memory already has the most tags.` } }
+        return answer
+      }
+    }
+  }
+  const results: BulkResult[] = []
+  for (const id of ids) {
+    let answer: Answer
+    try {
+      answer = await one(id)
+    } catch (error) {
+      answer = { status: 500, body: { error: preview((error as Error).message) } }
+    }
+    const reply = answer.body as { error?: unknown } | null
+    const ok = answer.status >= 200 && answer.status < 300
+    results.push({ id, ok, status: answer.status, ...(ok ? {} : { error: typeof reply?.error === 'string' ? reply.error : `the server answered ${answer.status}` }) })
+  }
+  const done = results.filter(result => result.ok).length
+  return { status: 200, body: { action, requested: ids.length, done, failed: ids.length - done, results } }
+}
+
 // ---- The vocabulary (CRUDX.4): bin/vocab.ts is the one writer of <root>/vocabulary.json ----
 
 const NO_VOCABULARY = { status: 409, body: { error: `There is no tag vocabulary yet. Run /${commandName('tags')} first to make one.` } }
@@ -3009,6 +3132,8 @@ export async function startServer(config: Config, options: ServerOptions = {}): 
   const startedAt = Date.now()
   const page = readFileSync(join(UI_DIR, 'index.html'))
   const style = readFileSync(join(UI_DIR, 'style.css'))
+  // The one font file (Inter, Latin, variable weight; ui/fonts/OFL.txt), served from here so the page loads nothing from outside.
+  const font = readFileSync(join(UI_DIR, 'fonts', 'inter-latin.woff2'))
   const app = await buildApp()
   const store: Store = { db: null }
   const engine = engineVersion(config.cli)
@@ -3210,6 +3335,11 @@ export async function startServer(config: Config, options: ServerOptions = {}): 
     if (path === '/api/memory/update') return post(request, updateMemory, MAX_WRITE_BODY_BYTES)
     if (path === '/api/memory/retire') return post(request, retireMemory)
     if (path === '/api/memory/restore') return post(request, restoreMemory)
+    // A bulk action runs one engine call per memory, longer than Bun's idle timeout: no timeout, as for the settings routes.
+    if (path === '/api/memory/bulk') {
+      server.timeout(request, 0)
+      return post(request, bulkMemories, MAX_WRITE_BODY_BYTES)
+    }
     if (path === '/api/vocabulary/admit') return post(request, vocabularyAdmit)
     if (path === '/api/vocabulary/alias') return post(request, vocabularyAlias)
     // These wait on the claude CLI (20 s) or a backup (120 s), longer than Bun's 10 s idle timeout,
@@ -3221,6 +3351,10 @@ export async function startServer(config: Config, options: ServerOptions = {}): 
     if (path === '/api/settings/update') {
       server.timeout(request, 0)
       return post(request, (_views, text) => settings.update(text))
+    }
+    if (path === '/api/settings/batch') {
+      server.timeout(request, 0)
+      return post(request, (_views, text) => settings.batch(text))
     }
     if (path === '/api/settings/reset') {
       server.timeout(request, 0)
@@ -3244,6 +3378,8 @@ export async function startServer(config: Config, options: ServerOptions = {}): 
     '/index.html': () => reply(dev ? readFileSync(join(UI_DIR, 'index.html')) : page, 200, { 'Content-Type': 'text/html; charset=utf-8' }),
     '/app.js': () => reply(app, 200, { 'Content-Type': 'text/javascript; charset=utf-8' }),
     '/style.css': () => reply(dev ? readFileSync(join(UI_DIR, 'style.css')) : style, 200, { 'Content-Type': 'text/css; charset=utf-8' }),
+    // A fixed name, never a path from the request. The file never changes under this name, so it may be kept for a year.
+    '/fonts/inter-latin.woff2': () => reply(font, 200, { 'Content-Type': 'font/woff2', 'Cache-Control': 'public, max-age=31536000, immutable' }),
     // No icon: an empty answer, so a browser logs no failed request.
     '/favicon.ico': () => reply(null, 204),
   }

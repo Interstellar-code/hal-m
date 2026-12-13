@@ -12,3 +12,6 @@ node_modules/
 # MatrixKoder data for this repo (database, plans, runs); set through MK_HOME in .claude/settings.local.json
 .matrixkoder/
 .claude/settings.local.json
+
+# screenshots from `bun run smoke:ui`
+ui-smoke-out/

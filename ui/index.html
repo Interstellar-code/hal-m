@@ -21,6 +21,7 @@
       <span id="conn" class="conn" data-state="live" title="This dashboard talks only to the HAL-M server on this computer"><span class="conn-dot" aria-hidden="true"></span><span id="conn-text">Local · live</span></span>
       <button id="theme" type="button" class="theme-btn">Theme: Auto</button>
       <button id="signout" type="button" class="theme-btn" hidden>Sign out</button>
+      <button id="help" type="button" class="theme-btn" aria-label="Help for this page">Help</button>
       <details class="about">
         <summary class="about-btn" aria-label="About this dashboard" title="About">i</summary>
         <div class="about-pop">
@@ -268,6 +269,14 @@
               <option value="newest">Newest first</option>
               <option value="recalled">Most recalled</option>
               <option value="never">Never recalled</option>
+              <option value="col:saved:desc">Saved, newest</option>
+              <option value="col:saved:asc">Saved, oldest</option>
+              <option value="col:importance:desc">Importance, high first</option>
+              <option value="col:importance:asc">Importance, low first</option>
+              <option value="col:recalls:desc">Recalls, most</option>
+              <option value="col:text:asc">Text, A to Z</option>
+              <option value="col:project:asc">Project, A to Z</option>
+              <option value="col:kind:asc">Kind, A to Z</option>
             </select>
           </label>
           <div id="mem-state" class="segmented mem-state" role="group" aria-label="Show"></div>
@@ -278,10 +287,25 @@
           <span class="facet-label">Kind</span>
           <div id="mem-kind" class="facet-chips" role="group" aria-label="Kind"></div>
         </div>
+        <div id="mem-bulk" class="mem-bulk" hidden>
+          <span id="mem-bulk-count" class="strong"></span>
+          <button id="mem-bulk-all" type="button" class="btn small" hidden></button>
+          <button id="mem-bulk-clear" type="button" class="btn small">Clear</button>
+          <span class="mem-bulk-actions">
+            <button type="button" class="btn small" data-bulk="retire">Retire</button>
+            <button type="button" class="btn small" data-bulk="restore">Restore</button>
+            <button type="button" class="btn small" data-bulk="pin">Pin</button>
+            <button type="button" class="btn small" data-bulk="unpin">Unpin</button>
+            <input id="mem-bulk-tag" class="input small" type="text" maxlength="60" placeholder="Tag to add" aria-label="Tag to add">
+            <button type="button" class="btn small" data-bulk="add_tag">Add tag</button>
+            <button type="button" class="btn small danger" data-bulk="forget">Forget…</button>
+          </span>
+          <span id="mem-bulk-confirm" class="mem-bulk-confirm" hidden></span>
+        </div>
         <div class="table-wrap">
           <table class="table table-dense mem-table">
             <thead>
-              <tr><th class="g-col"><span class="sr-only">Kind</span></th><th>Memory · tags</th><th>Project</th><th>Reach</th><th>Imp.</th><th class="num">Recalls</th><th class="num">Saved</th></tr>
+              <tr id="mem-head"><th class="g-col" data-col="kind"><span class="sr-only">Kind</span></th><th data-col="text">Memory · tags</th><th data-col="project">Project</th><th data-col="reach">Reach</th><th data-col="importance">Imp.</th><th class="num" data-col="recalls">Recalls</th><th class="num" data-col="saved">Saved</th></tr>
             </thead>
             <tbody id="mem-rows"></tbody>
           </table>
@@ -289,6 +313,7 @@
         <div id="mem-empty" class="mem-empty" hidden></div>
         <div class="mem-foot">
           <span id="mem-count" class="muted small"></span>
+          <button id="mem-more" type="button" class="btn small" hidden>Load more</button>
           <span class="keys small muted" aria-hidden="true"><kbd>J</kbd><kbd>K</kbd> move · <kbd>Enter</kbd> open · <kbd>Esc</kbd> close · <kbd>/</kbd> filter · <kbd>N</kbd> new</span>
         </div>
       </div>
@@ -652,6 +677,7 @@
           <div id="settings-groups" class="set-groups"></div>
           <div id="settings-mcp" class="set-groups" hidden></div>
           <div id="settings-danger" class="set-danger-box"></div>
+          <div id="settings-bar" class="set-bar" role="region" aria-label="Unsaved changes" hidden></div>
         </div>
       </div>
     </div>

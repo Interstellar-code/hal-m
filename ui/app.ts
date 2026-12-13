@@ -105,8 +105,9 @@ import { buildForm, type FormMemory } from './form'
 import { candidateList, parseVocabulary, ribbon as vocabRibbon, tagGroups, vocabTiles, vocabularyText, type TagSort, type VocabData } from './vocabulary'
 import { isClaudeRecall, isOtherAppsRecall } from './recalls'
 import { startTheme, type ThemeMode } from './theme'
-import { drawGroups, drawQuick as drawSettingsQuick, drawRail as drawSettingsRail, drawTop, newView, parseSettings, type BrowserPrefs, type SettingsData, type SettingsHost } from './settings'
+import { drawGroups, drawQuick as drawSettingsQuick, drawRail as drawSettingsRail, drawStagedBar, drawTop, newView, parseSettings, type BrowserPrefs, type SettingsData, type SettingsHost } from './settings'
 import { baseUrl, drawMcp, loadKeys, loginErrorText, newMcpState, parseSession, retryAfterSeconds, type McpHost } from './server-mode'
+import { sortButtons, type SortState } from './sort-table'
 import { closeSheet, openSheet, wireSheet } from './sheet'
 import {
   chooseMode,
@@ -519,12 +520,22 @@ export function leadOf(text: string): { lead: string; rest: string } {
 export const ROW_TAGS = 3
 
 /** One row of the Memories table: glyph, text over its tags, owner chip, reach, importance, recalls, saved. */
-export function memoryRow(memory: Memory, open: (id: string) => void, pickTag?: (tag: string) => void) {
+export function memoryRow(memory: Memory, open: (id: string) => void, pickTag?: (tag: string) => void, select?: { checked: boolean; toggle: (on: boolean) => void }) {
   const gone = isGone(memory)
   const row = el('tr', undefined, gone ? 'row is-dim' : 'row')
   row.tabIndex = 0
   row.dataset.id = memory.id
   const kind = el('td', undefined, 'g-col')
+  if (select) {
+    const box = el('input', undefined, 'mem-check')
+    box.type = 'checkbox'
+    box.checked = select.checked
+    box.setAttribute('aria-label', `Select memory ${memory.id}`)
+    // A click on the box selects; it must not open the sheet.
+    box.addEventListener('click', event => event.stopPropagation())
+    box.addEventListener('change', () => select.toggle(box.checked))
+    kind.append(box)
+  }
   kind.append(kindGlyph(memory.memory_type))
   const text = el('td', undefined, 'mem-cell')
   // One line (the CSS ends it in an ellipsis), the lead in bold; the id and the full text are in the sheet.
@@ -576,7 +587,13 @@ export function memoryRow(memory: Memory, open: (id: string) => void, pickTag?: 
 }
 
 /** The sheet's content for one memory (see openMemory); `forget` runs after the confirm. */
-export function memoryDetail(memory: Memory, forget: (memory: Memory, done: (error?: string) => void) => void, pickTag?: (tag: string) => void, edit?: (memory: Memory) => void) {
+/** What the popup's Retire and Restore call: the shared handlers, each answering `done()` or `done(error)`. */
+export type Lifecycle = {
+  retire: (memory: Memory, replacedBy: string | undefined, done: (error?: string) => void) => void
+  restore: (memory: Memory, done: (error?: string) => void) => void
+}
+
+export function memoryDetail(memory: Memory, forget: (memory: Memory, done: (error?: string) => void) => void, pickTag?: (tag: string) => void, edit?: (memory: Memory) => void, lifecycle?: Lifecycle) {
   const panel = el('div', undefined, 'detail-body')
   const head = el('div', undefined, 'detail-head')
   const reach = reachOf(memory)
@@ -664,6 +681,51 @@ export function memoryDetail(memory: Memory, forget: (memory: Memory, done: (err
     change.type = 'button'
     change.addEventListener('click', () => edit(memory))
     editor.append(change)
+  }
+  // Retire (reversible, with an optional "replaced by") or Restore, in the popup on every page.
+  if (lifecycle !== undefined) {
+    const problem = el('p', undefined, 'warn small')
+    problem.hidden = true
+    const report = (error?: string) => {
+      problem.textContent = error ?? ''
+      problem.hidden = error === undefined
+    }
+    if (isGone(memory)) {
+      const back = el('button', 'Restore', 'btn')
+      back.type = 'button'
+      back.addEventListener('click', () => lifecycle.restore(memory, report))
+      editor.append(back)
+    } else {
+      const retire = el('button', 'Retire…', 'btn')
+      retire.type = 'button'
+      const form = el('div', undefined, 'retire-form')
+      form.hidden = true
+      const label = el('label', undefined, 'small')
+      const by = el('input', undefined, 'input small')
+      by.type = 'text'
+      by.placeholder = 'Replaced by (memory id, optional)'
+      by.maxLength = 64
+      by.setAttribute('aria-label', 'Replaced by (memory id, optional)')
+      label.append(by)
+      const yes = el('button', 'Retire', 'btn')
+      yes.type = 'button'
+      const no = el('button', 'Cancel', 'btn')
+      no.type = 'button'
+      form.append(el('p', 'Retire hides it from recall. Restore brings it back.', 'small muted'), label, yes, no)
+      retire.addEventListener('click', () => {
+        form.hidden = false
+        retire.hidden = true
+        by.focus()
+      })
+      no.addEventListener('click', () => {
+        form.hidden = true
+        retire.hidden = false
+        report()
+      })
+      yes.addEventListener('click', () => lifecycle.retire(memory, by.value.trim() || undefined, report))
+      editor.append(retire, form)
+    }
+    editor.append(problem)
   }
 
   // Two columns on a wide screen: the memory itself on the left, what is known about it on the right.
@@ -1622,7 +1684,7 @@ export function forgetById(id: string, done: (error?: string) => void) {
 }
 
 // 0.23.0: `allProjects` shows every project row (else the 5 largest); `checked` is when the report was read.
-const healthView = { data: null as HealthData | null, tables: 'all' as TableFilter, allProjects: false, checked: 0 }
+const healthView = { data: null as HealthData | null, tables: 'all' as TableFilter, allProjects: false, checked: 0, sort: null as SortState | null }
 const healthHost: HealthHost = {
   project: owner => project(owner, 'project own'),
   openReview: () => show('review'),
@@ -1715,7 +1777,13 @@ function drawStorage() {
       drawStorage()
     }),
   )
-  byId('health-storage').replaceChildren(...storageList(data, healthView.tables))
+  byId('health-storage-filter').append(
+    ...sortButtons([{ column: 'name', label: 'Name' }, { column: 'rows', label: 'Rows', first: 'desc' }], healthView.sort ?? { column: '', dir: 'asc' }, next => {
+      healthView.sort = next
+      drawStorage()
+    }),
+  )
+  byId('health-storage').replaceChildren(...storageList(data, healthView.tables, healthView.sort ?? undefined))
 }
 
 export async function loadHealthReport() {
@@ -1786,6 +1854,10 @@ const settingsHost: SettingsHost = {
 export function drawSettings() {
   const data = settingsView.data
   if (data === null) return
+  settingsView.stagedChanged = () => {
+    const bar = maybe('settings-bar')
+    if (bar !== null) drawStagedBar(bar, settingsView, settingsHost, () => void loadSettings())
+  }
   // 0.25.0: the banner stays on top; Reset all moves to the danger zone at the foot.
   const [banner, danger] = drawTop(data, settingsView, settingsHost, drawSettings)
   const dangerBox = maybe('settings-danger')
@@ -2583,6 +2655,9 @@ const memories = {
   facets: null as Facets | null,
   // Counts loads, so only the reply to the latest one writes the rows (an older reply can answer last).
   request: 0,
+  // Paging: the server has more rows after the ones loaded; the ticked rows for bulk actions.
+  hasMore: false,
+  checked: new Set<string>(),
 }
 
 // The state view is a per-viewer setting: this browser's own storage, and the page works without it.
@@ -2617,25 +2692,47 @@ function setTagFilter(tag: string) {
   void loadMemories()
 }
 
-export async function loadMemories() {
+/** The sort the Sort select names, as the server's sort and dir parameters. */
+function sortParams(value: string): { sort: string; dir?: string } {
+  const [kind, column, dir] = value.split(':')
+  return kind === 'col' && column && dir ? { sort: column, dir } : { sort: value }
+}
+
+const PAGE = 100
+
+/** Loads the first page of memories, or with `more` the next page, appended to the rows held. */
+export async function loadMemories(more = false) {
   const params = new URLSearchParams()
   const owner = byId<HTMLSelectElement>('mem-owner').value
-  const sort = byId<HTMLSelectElement>('mem-sort').value
+  const { sort, dir } = sortParams(byId<HTMLSelectElement>('mem-sort').value)
   const q = byId<HTMLInputElement>('mem-filter').value.trim()
   if (owner) params.set('owner', owner)
   params.set('sort', sort)
+  if (dir) params.set('dir', dir)
   if (q) params.set('q', q)
   if (memories.tag) params.set('tag', memories.tag)
   if (memories.reach) params.set('reach', memories.reach)
   if (memories.kind) params.set('kind', memories.kind)
+  if (more) {
+    params.set('limit', String(PAGE))
+    params.set('offset', String(memories.rows.length))
+  }
   const request = ++memories.request
   try {
     const response = await api(`/api/memories?${params}`)
-    const body = await readJson<{ total?: number; count?: number; memories?: Memory[]; facets?: Facets; error?: string }>(response)
+    const body = await readJson<{ total?: number; count?: number; memories?: Memory[]; facets?: Facets; hasMore?: boolean; error?: string }>(response)
     if (request !== memories.request) return
     if (!response.ok) throw new Error(body.error ?? `the server answered ${response.status}`)
-    memories.rows = body.memories ?? []
+    const page = body.memories ?? []
+    if (more) {
+      const have = new Set(memories.rows.map(memory => memory.id))
+      memories.rows = [...memories.rows, ...page.filter(memory => !have.has(memory.id))]
+    } else {
+      memories.rows = page
+      memories.checked.clear()
+    }
     memories.total = body.total ?? memories.rows.length
+    memories.hasMore = body.hasMore === true
     // An older server sends no facets: the chips then hide.
     memories.facets = body.facets ?? null
     drawFacets()
@@ -2731,18 +2828,23 @@ const STATE_WORD: Record<StateView, string> = { live: 'live', gone: 'not live', 
 export function drawRows() {
   const body = byId('mem-rows')
   const shown = visibleRows()
-  const sort = byId<HTMLSelectElement>('mem-sort').value
+  // No day headings: the saved column says when, and every sort reads the same way.
   body.replaceChildren(
-    ...withDays(shown, sort !== 'recalled').map(item => {
-      if (!('day' in item)) return memoryRow(item, id => void openMemory(id), setTagFilter)
-      const row = el('tr', undefined, 'day-group')
-      const cell = el('td')
-      cell.colSpan = 7
-      cell.append(el('span', item.heading, 'day-name'), el('span', ` · ${item.count} ${item.count === 1 ? 'memory' : 'memories'}`, 'muted'))
-      row.append(cell)
-      return row
-    }),
+    ...shown.map(memory =>
+      memoryRow(memory, id => void openMemory(id), setTagFilter, {
+        checked: memories.checked.has(memory.id),
+        toggle: on => {
+          if (on) memories.checked.add(memory.id)
+          else memories.checked.delete(memory.id)
+          drawBulk()
+        },
+      }),
+    ),
   )
+  drawBulk()
+  const more = byId<HTMLButtonElement>('mem-more')
+  more.hidden = !memories.hasMore
+  more.textContent = `Load more (${Math.max(0, memories.total - memories.rows.length)} left)`
   const live = memories.rows.filter(memory => !isGone(memory)).length
   const gone = memories.rows.length - live
   for (const { state, button, count } of stateButtons) {
@@ -2830,6 +2932,26 @@ function markSelected() {
 }
 
 /** Opens one memory in the bottom sheet: the sheet comes up at once, with the memory filled in when it arrives. */
+const lifecycle: Lifecycle = {
+  retire: (memory, replacedBy, done) =>
+    retireById(memory.id, replacedBy, error => {
+      done(error)
+      if (error === undefined) afterLifecycle(memory.id)
+    }),
+  restore: (memory, done) =>
+    restoreById(memory.id, error => {
+      done(error)
+      if (error === undefined) afterLifecycle(memory.id)
+    }),
+}
+
+/** After Retire or Restore in the popup: the lists and counts are read again and the popup shows the new state. */
+function afterLifecycle(id: string) {
+  void loadHealth().catch(() => undefined)
+  if (opened.has('memories')) void loadMemories()
+  void openMemory(id)
+}
+
 async function openMemory(id: string, from?: HTMLElement) {
   memories.selected = id
   markSelected()
@@ -2859,7 +2981,7 @@ async function openMemory(id: string, from?: HTMLElement) {
     const memory = await readJson<Memory & { error?: string }>(response)
     if (!response.ok) throw new Error(memory.error ?? `the server answered ${response.status}`)
     if (memories.selected !== id) return
-    openSheet({ ...sheet, body: memoryDetail(memory, forgetMemory, pickTagFromSheet, picked => openForm(picked, sheet)) })
+    openSheet({ ...sheet, body: memoryDetail(memory, forgetMemory, pickTagFromSheet, picked => openForm(picked, sheet), lifecycle) })
   } catch (err) {
     if (memories.selected === id) closeSheet()
     if (!(err instanceof Expired)) setStatus(`Could not open the memory: ${failure(err)}`, 'error')
@@ -2892,7 +3014,10 @@ function openForm(memory: Memory | undefined, sheet: { title: string; returnFocu
     },
     memory as FormMemory | undefined,
   )
-  openSheet({ ...sheet, title: memory === undefined ? 'New memory' : 'Edit memory', body: built.element })
+  // Typing in the form marks it unsaved: Close and Escape then ask before throwing the text away.
+  let touched = false
+  built.element.addEventListener('input', () => (touched = true))
+  openSheet({ ...sheet, title: memory === undefined ? 'New memory' : 'Edit memory', body: built.element, guard: () => (touched ? 'Close without saving? Your changes will be lost.' : null) })
   built.focus()
 }
 
@@ -2961,8 +3086,187 @@ export function memoryKey(event: KeyboardEvent) {
   rows[next]!.scrollIntoView?.({ block: 'nearest' })
 }
 
+// ---- Bulk actions on the ticked rows ----
+
+const BULK_WORD: Record<string, string> = { retire: 'Retired', restore: 'Restored', pin: 'Pinned', unpin: 'Unpinned', add_tag: 'Tagged', forget: 'Forgot' }
+const BULK_CHUNK = 200
+
+function drawBulk() {
+  // Rows that left the table (retired, forgotten) leave the selection.
+  const present = new Set(memories.rows.map(memory => memory.id))
+  for (const id of [...memories.checked]) if (!present.has(id)) memories.checked.delete(id)
+  const bar = byId('mem-bulk')
+  const n = memories.checked.size
+  bar.hidden = n === 0
+  byId('mem-bulk-count').textContent = `${n} selected`
+  const all = byId<HTMLButtonElement>('mem-bulk-all')
+  const rest = memories.total - memories.rows.length
+  all.hidden = !(memories.hasMore && rest > 0)
+  all.textContent = `Select all ${memories.total} matching`
+  byId('mem-bulk-confirm').hidden = true
+}
+
+/** Runs one bulk action on the ticked ids, in chunks the server accepts, and says what happened. */
+async function runBulk(action: string, ids: string[], extra: { tag?: string; confirm?: boolean } = {}) {
+  let done = 0
+  const failed: string[] = []
+  const reasons: string[] = []
+  try {
+    for (let i = 0; i < ids.length; i += BULK_CHUNK) {
+      const { status, body } = await postJson('/api/memory/bulk', { ids: ids.slice(i, i + BULK_CHUNK), action, ...extra })
+      const reply = body as { done?: number; results?: { id: string; ok: boolean; error?: string }[]; error?: string }
+      if (status !== 200) throw new Error(reply.error ?? `the server answered ${status}`)
+      done += reply.done ?? 0
+      for (const r of reply.results ?? []) if (!r.ok) {
+        failed.push(r.id)
+        if (r.error && reasons.length < 3 && !reasons.includes(r.error)) reasons.push(r.error)
+      }
+    }
+  } catch (err) {
+    if (err instanceof Expired) return
+    setStatus(`${BULK_WORD[action]} ${done}, then stopped: ${failure(err)}`, 'error')
+    await loadMemories()
+    return
+  }
+  const word = BULK_WORD[action]
+  setStatus(failed.length === 0 ? `${word} ${done} ${done === 1 ? 'memory' : 'memories'}.` : `${word} ${done}, ${failed.length} failed: ${reasons.join('; ')}`, failed.length === 0 ? 'ok' : 'error')
+  await loadMemories()
+  // Failed ones stay ticked so they can be tried again.
+  for (const id of failed) if (memories.rows.some(memory => memory.id === id)) memories.checked.add(id)
+  drawRows()
+  void loadHealth()
+}
+
+/** Every id the filters match (not just the loaded pages), up to a cap, for "Select all matching". */
+async function matchingIds(): Promise<string[]> {
+  const params = new URLSearchParams()
+  const owner = byId<HTMLSelectElement>('mem-owner').value
+  const q = byId<HTMLInputElement>('mem-filter').value.trim()
+  if (owner) params.set('owner', owner)
+  if (q) params.set('q', q)
+  if (memories.tag) params.set('tag', memories.tag)
+  if (memories.reach) params.set('reach', memories.reach)
+  if (memories.kind) params.set('kind', memories.kind)
+  params.set('state', memories.state)
+  params.set('limit', '1000')
+  const ids: string[] = []
+  for (let offset = 0; offset < 10000; offset += 1000) {
+    params.set('offset', String(offset))
+    const response = await api(`/api/memories?${params}`)
+    const body = await readJson<{ memories?: Memory[]; hasMore?: boolean }>(response)
+    if (!response.ok) throw new Error(`the server answered ${response.status}`)
+    ids.push(...(body.memories ?? []).map(memory => memory.id))
+    if (body.hasMore !== true) break
+  }
+  return ids
+}
+
+/** Column headers sort the table: a press sorts by the column, a second press flips the direction. */
+function drawSortHeads() {
+  const [kind, column, dir] = byId<HTMLSelectElement>('mem-sort').value.split(':')
+  for (const th of byId('mem-head').querySelectorAll<HTMLElement>('th[data-col]')) {
+    const on = kind === 'col' && th.dataset.col === column
+    th.setAttribute('aria-sort', on ? (dir === 'asc' ? 'ascending' : 'descending') : 'none')
+    th.classList.toggle('sorted', on)
+  }
+}
+
+function wireSortHeads() {
+  const select = byId<HTMLSelectElement>('mem-sort')
+  for (const th of byId('mem-head').querySelectorAll<HTMLElement>('th[data-col]')) {
+    const column = th.dataset.col ?? ''
+    th.tabIndex = 0
+    th.classList.add('sortable')
+    const press = () => {
+      const [kind, now, dir] = select.value.split(':')
+      const next = kind === 'col' && now === column ? (dir === 'asc' ? 'desc' : 'asc') : column === 'text' || column === 'project' || column === 'kind' || column === 'reach' ? 'asc' : 'desc'
+      const value = `col:${column}:${next}`
+      if (![...select.options].some(option => option.value === value)) {
+        const option = el('option', `${column}, ${next}`)
+        option.value = value
+        select.append(option)
+      }
+      select.value = value
+      drawSortHeads()
+      void loadMemories()
+    }
+    th.addEventListener('click', press)
+    th.addEventListener('keydown', event => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault()
+        press()
+      }
+    })
+  }
+  select.addEventListener('change', drawSortHeads)
+  drawSortHeads()
+}
+
+function wireBulk() {
+  wireSortHeads()
+  byId('mem-more').addEventListener('click', () => void loadMemories(true))
+  byId('mem-bulk-clear').addEventListener('click', () => {
+    memories.checked.clear()
+    drawRows()
+  })
+  byId('mem-bulk-all').addEventListener('click', () => {
+    void matchingIds().then(
+      ids => {
+        for (const id of ids) memories.checked.add(id)
+        byId('mem-bulk-count').textContent = `${memories.checked.size} selected${ids.length >= 10000 ? ' (the first 10000)' : ''}`
+      },
+      err => setStatus(`Could not select them all: ${failure(err)}`, 'error'),
+    )
+  })
+  for (const button of byId('mem-bulk').querySelectorAll<HTMLButtonElement>('button[data-bulk]')) {
+    button.addEventListener('click', () => {
+      const action = button.dataset.bulk ?? ''
+      const ids = [...memories.checked]
+      if (ids.length === 0) return
+      if (action === 'add_tag') {
+        const tag = byId<HTMLInputElement>('mem-bulk-tag').value.trim()
+        if (!tag) return setStatus('Type the tag to add first.', 'error')
+        void runBulk(action, ids, { tag })
+      } else if (action === 'forget') {
+        const box = byId('mem-bulk-confirm')
+        const yes = el('button', `Forget ${ids.length} for good`, 'btn small danger')
+        yes.type = 'button'
+        yes.addEventListener('click', () => void runBulk('forget', ids, { confirm: true }))
+        const no = el('button', 'Cancel', 'btn small')
+        no.type = 'button'
+        no.addEventListener('click', () => (box.hidden = true))
+        box.replaceChildren(el('span', `Forget ${ids.length} ${ids.length === 1 ? 'memory' : 'memories'}? This cannot be undone. Retire is reversible. `), yes, no)
+        box.hidden = false
+      } else void runBulk(action, ids)
+    })
+  }
+}
+
+const HELP: Record<View, string[]> = {
+  map: ['Galaxy shows projects as planets and memories as asteroids; Timeline shows when they were saved.', 'Press a memory to see it in full.'],
+  memories: ['Every memory in the store. Filter by text, project, reach or kind; press a column to sort.', 'Tick rows to retire, restore, pin or tag many at once. Retire is reversible; Forget is not.'],
+  activity: ['What the apps did with the store: saves, recalls, retires and forgets, newest first.', 'Press a row to see its detail; pause keeps the list still while you read.'],
+  search: ['Search the store the way an agent would, and see the score of each hit.'],
+  knowledge: ['What the store holds, grouped by tag and project.'],
+  review: ['Memories worth a second look: unused, old or similar. Retire hides one from recall and can be undone.'],
+  health: ['How big the store is, what the engine reports and what needs attention.'],
+  vocabulary: ['The tags in use and how often. Tags help recall find the right memory.'],
+  settings: ['Changes are staged: nothing is written until you save. Default settings puts a section back.'],
+}
+
+function wireHelp() {
+  const button = maybe('help')
+  button?.addEventListener('click', () => {
+    const body = el('div', undefined, 'help-body')
+    for (const line of HELP[current]) body.append(el('p', line))
+    openSheet({ title: `${VIEW_NAMES[current]}: help`, body, returnFocus: button })
+  })
+}
+
 function wireMemories() {
+  wireHelp()
   wireStateView()
+  wireBulk()
   byId('mem-owner').addEventListener('change', () => void loadMemories())
   byId('mem-sort').addEventListener('change', () => void loadMemories())
   byId('mem-tag').addEventListener('click', () => setTagFilter(''))
