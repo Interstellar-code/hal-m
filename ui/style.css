@@ -2239,7 +2239,6 @@ textarea.mcp-text { white-space: pre-wrap; resize: vertical; background: var(--f
   .solar-on .map-rail .seg-grid .seg-btn[aria-pressed='true'] { background: var(--surface); box-shadow: 0 0 0 1px var(--ctl); }
   .solar-on .map-rail .solar-show { flex-direction: row; flex-wrap: wrap; }
   .solar-on .map-rail .solar-show .seg-btn { min-height: 34px; padding: 0 12px; font-size: 13px; }
-  .solar-on #solar-arrange-hint { display: none; }
   .rail-tools { display: contents; }
   .rail-tools .solar-views { position: static; max-width: none; justify-content: flex-start; }
   .rail-tools .solar-views .stage-btn { min-width: 0; min-height: 34px; padding: 0 12px; background: var(--surface); color: var(--text); border-color: var(--ctl); }
@@ -2260,7 +2259,7 @@ textarea.mcp-text { white-space: pre-wrap; resize: vertical; background: var(--f
 @media (min-width: 901px) {
   .solar-on .map-rail details.rail-card { display: contents; }
   .solar-on .map-rail details.rail-card > summary::-webkit-details-marker, .solar-on .map-rail details.rail-card > summary::marker { display: none; content: ''; }
-  .solar-on .map-rail details.rail-card > summary::after { display: none; }
+  .solar-on .map-rail details.rail-card:not(#solar-card-show) > summary::after { display: none; }
   .solar-on .map-rail details.rail-card > summary { display: block; }
   .solar-on .map-rail details.rail-card > .rail-body { display: flex; }
   .solar-on .map-rail details.rail-card[hidden] { display: none; }
@@ -2270,3 +2269,32 @@ textarea.mcp-text { white-space: pre-wrap; resize: vertical; background: var(--f
 }
 .map-side #map-card-layout > summary::after, .map-side #map-card-layout > summary::-webkit-details-marker { display: none; content: ''; }
 @media (min-width: 901px) { .rail-find { flex: 0 0 auto; } .rail-find .stage-find { width: 280px; box-sizing: border-box; } .rail-find .find-input { flex: 1 1 auto; width: auto; } }
+
+/* Map, second pass: caption under the toolbar, Show as a menu, one legend card, the Bodies strip with its tools. */
+#view-map:not(.solar-on) #solar-arrange-hint { display: none; }
+@media (min-width: 901px) { .rail-caption { order: 99; } }
+.rail-caption { margin: 0; flex: 0 0 100%; font-size: 12px; line-height: 16px; color: var(--muted); }
+.legend-stack { position: absolute; z-index: 150; top: 12px; right: 12px; width: 260px; max-height: calc(100% - 24px); overflow-y: auto; display: flex; flex-direction: column; border-radius: 12px; border: 1px solid var(--stage-line); background: var(--stage-panel); }
+.legend-stack .legend-card { position: static; width: auto; border: 0; border-radius: 0; background: none; padding: 8px 12px; max-height: none; }
+.legend-stack .legend-card + .legend-card { border-top: 1px solid var(--stage-line); }
+.legend-stack .legend-card[hidden] { display: none; }
+.legend-stack:not(:has(.legend-card:not([hidden]))) { display: none; }
+@media (min-width: 901px) {
+  .solar-on .map-rail details#solar-card-show { display: block; position: relative; }
+  .solar-on .map-rail #solar-card-show > summary { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px; border: 1px solid var(--ctl); border-radius: 8px; background: var(--surface); color: var(--text); font-size: 13px; cursor: pointer; }
+  .solar-on .map-rail details#solar-card-show > summary::after { content: '▾'; display: inline; }
+  .solar-on .map-rail #solar-card-show > .rail-body { display: none; position: absolute; z-index: 300; top: 40px; left: 0; width: 230px; padding: 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: 0 8px 24px var(--ring-shadow); }
+  .solar-on .map-rail #solar-card-show[open] > .rail-body { display: flex; flex-direction: column; }
+  .solar-on .map-rail #solar-card-show .solar-show { flex-direction: column; flex-wrap: nowrap; width: 100%; }
+  .solar-on .map-rail #solar-card-show .solar-show .seg-btn { width: 100%; justify-content: flex-start; text-align: left; }
+}
+.bodies-strip { height: auto; }
+.bodies-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.bodies-tools .input { min-height: 32px; width: 220px; }
+.bodies-tools .stage-btn { min-height: 32px; background: var(--surface); color: var(--text); border-color: var(--ctl); }
+.bodies-tools .bodies-more { margin-left: auto; }
+.bodies-chips { display: flex; flex-wrap: wrap; grid-template-rows: none; grid-auto-flow: row; max-height: 86px; overflow: hidden; }
+.bodies-chips.is-open { max-height: none; }
+.bodies-chips .body-chip { flex: 0 0 172px; }
+#solar-card-show > summary { list-style: none; }
+#solar-card-show > summary::-webkit-details-marker, #solar-card-show > summary::marker { display: none; content: ''; }

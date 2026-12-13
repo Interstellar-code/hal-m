@@ -114,11 +114,17 @@
         <summary class="rail-title">Arrange by</summary>
         <div class="rail-body">
         <div id="solar-arrange" class="seg-grid seg-grid-2" role="group" aria-label="Arrange by"></div>
-        <p id="solar-arrange-hint" class="rail-note"></p>
         </div>
       </details>
 
-      <details id="solar-card-show" class="rail-card solar-only" open hidden>
+      <details id="solar-card-colour" class="rail-card solar-only" open hidden>
+        <summary class="rail-title">Colour by</summary>
+        <div class="rail-body">
+        <div id="solar-colour" class="seg-grid seg-grid-3" role="group" aria-label="Colour by"></div>
+        </div>
+      </details>
+
+      <details id="solar-card-show" class="rail-card solar-only" hidden>
         <summary class="rail-title">Show</summary>
         <div class="rail-body">
         <div id="solar-show" class="solar-show" role="group" aria-label="Show"></div>
@@ -131,6 +137,7 @@
         <div id="map-topics" class="rail-list"></div>
         </div>
       </details>
+      <p id="solar-arrange-hint" class="rail-caption"></p>
       <div class="rail-tools solar-only">
         <div id="solar-views" class="solar-views solar-only" role="group" aria-label="View" hidden></div>
         <div class="rail-find">
@@ -154,8 +161,10 @@
         <nav id="solar-path" class="path solar-path" aria-label="Map path" hidden></nav>
         <div id="map-tip" class="stage-tip legacy-only" hidden></div>
         <nav id="map-path" class="path legacy-only" aria-label="Path"></nav>
+        <div class="legend-stack">
         <section id="solar-legend-left" class="legend-card legend-left solar-only" aria-label="Legend: bodies" hidden></section>
         <section id="solar-legend-right" class="legend-card legend-right solar-only" aria-label="Legend: belts, links and motion" hidden></section>
+        </div>
         <nav id="solar-tour" class="solar-tour solar-only" aria-label="Walk the solar system" hidden></nav>
         <p id="solar-hint" class="stage-hint solar-hint solar-only" hidden>Drag to orbit (see it from the top or below) · right-drag to pan · scroll to zoom · click a body to fly in</p>
         <p id="solar-live" class="sr-only" aria-live="polite"></p>
@@ -181,7 +190,14 @@
           <span class="muted small">click a chip to show or hide it; click it on the map to fly in</span>
           <button id="solar-show-all" type="button" class="stage-btn bodies-all">Show all</button>
         </div>
+        <div class="bodies-tools">
+          <input id="solar-chip-filter" class="input" type="search" aria-label="Filter bodies" placeholder="Filter bodies by name" maxlength="60">
+          <button id="solar-hide-all" type="button" class="stage-btn">Hide all</button>
+          <button id="solar-top-ten" type="button" class="stage-btn">Only the top 10</button>
+          <button id="solar-chips-more" type="button" class="stage-btn bodies-more" aria-expanded="false" hidden>Show all</button>
+        </div>
         <div id="solar-chips" class="bodies-chips"></div>
+        <p id="solar-chips-note" class="muted small" role="status"></p>
       </section>
 
       <aside id="map-inspector" class="inspector insp-card" aria-label="Details"></aside>
