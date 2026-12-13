@@ -343,9 +343,15 @@ export type SettingsView = {
   banner: { node: HTMLElement; data: SettingsData; view: SettingsView } | null
   /** 0.25.0: the quick filter (All, Changed, Next session, Plugin options, Read-only). */
   mode?: QuickMode
+  /** Edits typed but not saved, by setting id: the sticky bar saves them together (POST /api/settings/batch). */
+  staged?: Map<string, Staged>
+  /** Called when the staged edits change, so the bar can redraw. */
+  stagedChanged?: () => void
 }
 
-export const newView = (): SettingsView => ({ data: null, filter: '', busy: false, notice: '', copied: '', backup: { text: '', error: false, list: null }, resetAll: false, banner: null, mode: 'all' })
+export type Staged = { name: string; ok: boolean; reason: string; value: unknown; revert: () => void }
+
+export const newView = (): SettingsView => ({ data: null, filter: '', busy: false, notice: '', copied: '', backup: { text: '', error: false, list: null }, resetAll: false, banner: null, mode: 'all', staged: new Map() })
 
 const BUSY_TEXT = 'Another change is still saving. Try again in a moment.'
 
@@ -548,6 +554,12 @@ function editorFor(row: SettingRow, view: SettingsView, host: SettingsHost, part
       const dirty = input.value.trim() !== shown()
       const checked = verdict()
       save.disabled = !dirty || !checked.ok
+      // Several edits can be saved together from the bar (rows that need a typed confirmation save on their own).
+      if (view.staged !== undefined && again === null) {
+        if (dirty) view.staged.set(row.id, { name: row.label, ok: checked.ok, reason: checked.ok ? '' : checked.reason, value: checked.ok ? checked.value : null, revert: () => { input.value = shown(); refresh() } })
+        else view.staged.delete(row.id)
+        view.stagedChanged?.()
+      }
       cancel.hidden = !dirty
       parts.box.className = rowClass(row, dirty)
       if (speak) say(parts, dirty && !checked.ok ? checked.reason : '', dirty && !checked.ok)
@@ -973,6 +985,7 @@ function drawSetup(rows: readonly SettingRow[], view: SettingsView, host: Settin
 
 /** Everything under the page title: the banner, Reset all, the groups. The filter box redraws only this. */
 export function drawGroups(data: SettingsData, view: SettingsView, host: SettingsHost): HTMLElement[] {
+  view.staged?.clear()
   const out: HTMLElement[] = []
   // Every card is drawn anew, so the copy buttons of the last draw are dropped (#33).
   copyButtons.delete(view)
@@ -1111,4 +1124,42 @@ export function drawTop(data: SettingsData, view: SettingsView, host: SettingsHo
   }
   out.push(all)
   return out
+}
+
+/** The sticky bar for unsaved edits: how many, Save all (one atomic write) and Discard. Hidden when there are none. */
+export function drawStagedBar(bar: HTMLElement, view: SettingsView, host: SettingsHost, reload: () => void) {
+  const staged = view.staged ?? new Map<string, Staged>()
+  bar.hidden = staged.size === 0
+  if (staged.size === 0) {
+    bar.replaceChildren()
+    return
+  }
+  const bad = [...staged.values()].filter(item => !item.ok)
+  const text = el('span', `${staged.size} unsaved ${staged.size === 1 ? 'change' : 'changes'}${bad.length > 0 ? `; ${bad.length} not valid yet: ${bad[0]!.name}, ${bad[0]!.reason}` : ''}`, bad.length > 0 ? 'warn small' : 'strong')
+  const message = el('span', undefined, 'small muted')
+  const save = button('Save all', 'primary', () => {
+    if (view.busy) return
+    view.busy = true
+    message.textContent = 'Saving…'
+    void (async () => {
+      try {
+        const reply = await host.post('/api/settings/batch', { changes: [...staged.entries()].map(([id, item]) => ({ id, value: item.value })) })
+        if (reply.status >= 200 && reply.status < 300 && isObject(reply.body) && reply.body.ok === true) {
+          view.notice = `Saved ${staged.size} ${staged.size === 1 ? 'setting' : 'settings'} together.`
+          view.busy = false
+          reload()
+          return
+        }
+        message.textContent = failureText(reply.status, reply.body)
+      } catch (err) {
+        message.textContent = `The request failed: ${err instanceof Error ? err.message : String(err)}`
+      }
+      view.busy = false
+    })()
+  })
+  save.disabled = bad.length > 0
+  const discard = button('Discard', 'link-btn', () => {
+    for (const item of [...staged.values()]) item.revert()
+  })
+  bar.replaceChildren(text, save, discard, message)
 }

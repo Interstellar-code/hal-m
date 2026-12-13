@@ -105,7 +105,7 @@ import { buildForm, type FormMemory } from './form'
 import { candidateList, parseVocabulary, ribbon as vocabRibbon, tagGroups, vocabTiles, vocabularyText, type TagSort, type VocabData } from './vocabulary'
 import { isClaudeRecall, isOtherAppsRecall } from './recalls'
 import { startTheme, type ThemeMode } from './theme'
-import { drawGroups, drawQuick as drawSettingsQuick, drawRail as drawSettingsRail, drawTop, newView, parseSettings, type BrowserPrefs, type SettingsData, type SettingsHost } from './settings'
+import { drawGroups, drawQuick as drawSettingsQuick, drawRail as drawSettingsRail, drawStagedBar, drawTop, newView, parseSettings, type BrowserPrefs, type SettingsData, type SettingsHost } from './settings'
 import { baseUrl, drawMcp, loadKeys, loginErrorText, newMcpState, parseSession, retryAfterSeconds, type McpHost } from './server-mode'
 import { sortButtons, type SortState } from './sort-table'
 import { closeSheet, openSheet, wireSheet } from './sheet'
@@ -1854,6 +1854,10 @@ const settingsHost: SettingsHost = {
 export function drawSettings() {
   const data = settingsView.data
   if (data === null) return
+  settingsView.stagedChanged = () => {
+    const bar = maybe('settings-bar')
+    if (bar !== null) drawStagedBar(bar, settingsView, settingsHost, () => void loadSettings())
+  }
   // 0.25.0: the banner stays on top; Reset all moves to the danger zone at the foot.
   const [banner, danger] = drawTop(data, settingsView, settingsHost, drawSettings)
   const dangerBox = maybe('settings-danger')

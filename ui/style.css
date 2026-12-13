@@ -1993,3 +1993,6 @@ textarea.mcp-text { height: auto; padding: 8px 10px; white-space: pre; overflow-
 .mem-table th.sorted { color: var(--text); }
 .mem-table th.sorted::after { content: ' ↓'; }
 .mem-table th.sorted[aria-sort="ascending"]::after { content: ' ↑'; }
+
+/* Settings: the sticky bar for unsaved edits */
+.set-bar { position: sticky; bottom: var(--space-3); display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-4); background: var(--surface); border: 1px solid var(--ctl); border-radius: var(--radius-3); box-shadow: 0 4px 16px var(--ring-shadow); z-index: 5; }
